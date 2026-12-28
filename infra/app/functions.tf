@@ -10,23 +10,25 @@ locals {
 module "intake" {
   source = "./function"
 
-  name        = "intake"
-  account_id  = var.account_id
-  build       = var.build
-  timeout     = 10
-  public      = true
-  environment = merge(local.secrets, { INSISTE_QUEUE_URL = aws_sqs_queue.notices.url })
+  name               = "intake"
+  account_id         = var.account_id
+  build              = var.build
+  timeout            = 10
+  public             = true
+  public_concurrency = var.public_concurrency
+  environment        = merge(local.secrets, { INSISTE_QUEUE_URL = aws_sqs_queue.notices.url })
 }
 
 module "shop" {
   source = "./function"
 
-  name        = "shop"
-  account_id  = var.account_id
-  build       = var.build
-  timeout     = 10
-  public      = true
-  environment = local.secrets
+  name               = "shop"
+  account_id         = var.account_id
+  build              = var.build
+  timeout            = 10
+  public             = true
+  public_concurrency = var.public_concurrency
+  environment        = local.secrets
 }
 
 module "delivery" {
@@ -47,6 +49,10 @@ module "delivery" {
 resource "aws_lambda_event_source_mapping" "delivery" {
   event_source_arn        = aws_sqs_queue.notices.arn
   function_name           = module.delivery.arn
-  batch_size              = 10
+  batch_size              = 5
   function_response_types = ["ReportBatchItemFailures"]
+
+  scaling_config {
+    maximum_concurrency = 2
+  }
 }

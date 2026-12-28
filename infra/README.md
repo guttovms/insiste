@@ -3,7 +3,7 @@
 Two Terraform stacks in `us-east-1`.
 
 - `account` is applied by hand, once: state bucket, GitHub access, one role per function, budget and alert emails.
-- `app` is deployed by GitHub Actions on every merge to `main`: functions, queues, table and the breaker. Its role cannot change permissions or read secrets.
+- `app` is deployed by GitHub Actions on every merge to `main`: functions, queues, table and the breaker. Its role cannot change permissions, and it has no direct access to secrets or notices. Whoever can push to `main` can still reach them by changing the code of a function, so the branch is the real protection.
 
 Every command names its profile. Nothing here uses `default`.
 
@@ -33,6 +33,14 @@ printf '%s' "$(openssl rand -hex 32)" | aws ssm put-parameter --profile insiste 
 ```
 
 A running function keeps the old value until it restarts.
+
+## Address of the intake
+
+The deploy log does not show it, because anyone who knows it can make enough calls to trip the breaker.
+
+```bash
+AWS_PROFILE=insiste terraform -chdir=infra/app output -raw intake_url
+```
 
 ## Reopen after the breaker
 

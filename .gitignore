@@ -8,5 +8,6 @@
 .terraform/
 *.tfstate*
 *.tfvars
+*.tfplan
 /build/
 *_override.tf

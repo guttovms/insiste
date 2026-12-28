@@ -40,7 +40,7 @@ run "deploy_permissions" {
     condition = alltrue(flatten([for s in jsondecode(aws_iam_role_policy.deploy.policy).Statement :
       [for action in s.Action : action != "*" && (action == "iam:PassRole" || !startswith(action, "iam:")) && !startswith(action, "ssm:")]
     ]))
-    error_message = "The deploy cannot change permissions or read secrets."
+    error_message = "The deploy cannot change permissions or read secrets directly."
   }
   assert {
     condition = toset(flatten([for s in jsondecode(aws_iam_role_policy.deploy.policy).Statement :
@@ -53,9 +53,9 @@ run "deploy_permissions" {
   }
   assert {
     condition = alltrue(flatten([for s in jsondecode(aws_iam_role_policy.deploy.policy).Statement :
-      [for action in s.Action : !contains(["dynamodb:GetItem", "dynamodb:Query", "dynamodb:Scan", "dynamodb:*", "sqs:ReceiveMessage", "sqs:*"], action)]
+      [for action in s.Action : !contains(["dynamodb:GetItem", "dynamodb:Query", "dynamodb:Scan", "dynamodb:*", "sqs:ReceiveMessage", "sqs:*", "lambda:InvokeFunction", "lambda:*"], action)]
     ]))
-    error_message = "The deploy does not need the notices."
+    error_message = "The deploy does not read notices or call the functions."
   }
 }
 

@@ -54,6 +54,14 @@ run "queue" {
     error_message = "The queue must outlive the longest deadline, 13 days."
   }
   assert {
+    condition     = aws_sqs_queue.notices.max_message_size == 1048576 && aws_sqs_queue.dead.max_message_size == 1048576
+    error_message = "A notice of 350 KB grows to 470 KB in the queue, and the provider defaults to 256 KB."
+  }
+  assert {
+    condition     = aws_lambda_event_source_mapping.delivery.batch_size * one(aws_lambda_event_source_mapping.delivery.scaling_config).maximum_concurrency <= 10
+    error_message = "More deliveries at once than the shop accepts would be refused while it is open."
+  }
+  assert {
     condition     = aws_sqs_queue.notices.visibility_timeout_seconds >= 6 * local.delivery_timeout
     error_message = "AWS asks for six times the function timeout."
   }
@@ -75,7 +83,7 @@ run "breaker" {
     error_message = "Every public function needs an alarm."
   }
   assert {
-    condition     = module.delivery.url == null && module.breaker.url == null
+    condition     = nonsensitive(module.delivery.url == null && module.breaker.url == null)
     error_message = "A public function outside the breaker has no limit."
   }
   assert {
@@ -88,6 +96,19 @@ run "breaker" {
   assert {
     condition     = sum([for alarm in aws_cloudwatch_metric_alarm.calls : alarm.threshold]) * 24 * 31 < 1000000
     error_message = "A month just below the limit must fit in the free million calls."
+  }
+}
+
+run "account_with_a_low_limit" {
+  command = plan
+
+  variables {
+    public_concurrency = -1
+  }
+
+  assert {
+    condition     = issensitive(output.intake_url)
+    error_message = "The deploy log would tell strangers where to send calls."
   }
 }
 

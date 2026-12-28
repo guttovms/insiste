@@ -16,3 +16,13 @@ variable "calls_per_hour" {
   type    = number
   default = 600
 }
+
+variable "public_concurrency" {
+  type    = number
+  default = 10
+
+  validation {
+    condition     = var.public_concurrency > 0 || var.public_concurrency == -1
+    error_message = "Use -1 only in an account whose own limit is too low to reserve executions."
+  }
+}

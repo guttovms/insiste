@@ -50,9 +50,16 @@ resource "aws_iam_role_policy" "deploy" {
         Resource = ["${aws_s3_bucket.state.arn}/app/terraform.tfstate.tflock"]
       },
       {
-        Sid      = "Functions"
-        Effect   = "Allow"
-        Action   = ["lambda:*"]
+        Sid    = "Functions"
+        Effect = "Allow"
+        Action = [
+          "lambda:AddPermission", "lambda:CreateFunction", "lambda:CreateFunctionUrlConfig", "lambda:DeleteFunction",
+          "lambda:DeleteFunctionConcurrency", "lambda:DeleteFunctionUrlConfig", "lambda:GetFunction",
+          "lambda:GetFunctionCodeSigningConfig", "lambda:GetFunctionConcurrency", "lambda:GetFunctionConfiguration",
+          "lambda:GetFunctionUrlConfig", "lambda:GetPolicy", "lambda:ListVersionsByFunction", "lambda:PutFunctionConcurrency",
+          "lambda:RemovePermission", "lambda:TagResource", "lambda:UntagResource", "lambda:UpdateFunctionCode",
+          "lambda:UpdateFunctionConfiguration", "lambda:UpdateFunctionUrlConfig",
+        ]
         Resource = [for name in keys(local.runtime) : "${local.arn.lambda}:function:insiste-${name}"]
       },
       {

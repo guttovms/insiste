@@ -1,5 +1,6 @@
 output "intake_url" {
-  value = module.intake.url
+  value     = module.intake.url
+  sensitive = true
 }
 
 output "queue_url" {

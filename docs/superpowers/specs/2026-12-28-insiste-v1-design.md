@@ -185,11 +185,11 @@ Meta: zero. A recomendação é uma conta nova no [plano gratuito](https://docs.
 | SQS | 1 milhão de pedidos | 21 mil |
 | DynamoDB | 25 unidades de escrita por segundo e 25 GB | Cerca de 2 unidades por tentativa |
 
-O maior gasto do SQS não vem dos avisos. A Lambda consulta a fila o tempo todo, mesmo vazia. Com cinco consultas simultâneas de 20 segundos, são cerca de 650 mil pedidos por mês (estimativa nossa, a medir na etapa 3). Por isso só uma fila tem consumidor, e a fila de falhas é apenas observada por alarme.
+O maior gasto do SQS não vem dos avisos. A Lambda consulta a fila o tempo todo, mesmo vazia. Com cinco consultas simultâneas de 20 segundos, são cerca de 650 mil pedidos por mês (estimativa nossa, a medir na etapa 3). A AWS reduziria essas consultas em horas paradas, mas não quando há limite de entregas simultâneas, como aqui. Por isso só uma fila tem consumidor, e a fila de falhas é apenas observada por alarme.
 
 O DynamoDB usa capacidade provisionada, porque é ela que a cota gratuita cobre. O estado do Terraform no S3 ocupa poucos KB. Sem os créditos do plano gratuito, custa uma fração de centavo de dólar por mês, e um aviso de orçamento dispara em 1 centavo.
 
-**Um endereço público pode gerar cobrança em caso de abuso.** Por isso, com ou sem plano gratuito, a recepção e a loja falsa param sozinhas quando uma delas passa de 600 chamadas em uma hora. Se as duas ficassem o mês inteiro logo abaixo desse limite, somariam 893 mil chamadas, dentro da cota. O alarme leva alguns minutos para agir, e até lá cada uma aceita no máximo 10 execuções simultâneas. Um deploy não reabre o que foi fechado. Um aviso de orçamento sozinho não basta, porque só avisa.
+**Um endereço público pode gerar cobrança em caso de abuso.** Por isso, com ou sem plano gratuito, a recepção e a loja falsa param sozinhas quando uma delas passa de 600 chamadas em uma hora. Se as duas ficassem o mês inteiro logo abaixo desse limite, somariam 893 mil chamadas, dentro da cota. O alarme leva alguns minutos para agir, e até lá cada uma aceita no máximo 10 execuções simultâneas. A entrega respeita o mesmo número: no máximo 10 avisos ao mesmo tempo, para não derrubar uma loja que acabou de voltar. Um deploy não reabre o que foi fechado. Um aviso de orçamento sozinho não basta, porque só avisa.
 
 ## 10. Testes
 
