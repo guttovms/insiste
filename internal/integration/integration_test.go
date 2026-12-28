@@ -402,3 +402,58 @@ func TestABadMessageDoesNotHoldTheOthers(t *testing.T) {
 		t.Fatalf("got %v, want an error without the content", err)
 	}
 }
+
+func (s *system) lateEvent(t *testing.T, id string) (older, newer event.Message) {
+	t.Helper()
+	h, body := fake.Notice(provider.Stripe, secret, id, time.Now())
+	packed, err := event.Compress(body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	then := time.Now().Add(-20 * time.Minute)
+	e := event.Event{Provider: provider.Stripe, ID: id, Body: packed, Headers: h, ReceivedAt: then}
+	older, newer = e.NewRound(then), e.NewRound(time.Now())
+	past := history.New(clients.Dynamo, s.table, func() time.Time { return then })
+	if _, err := past.Create(t.Context(), older); err != nil {
+		t.Fatal(err)
+	}
+	return older, newer
+}
+
+func TestAnOlderRoundDoesNotRepeatTheDelivery(t *testing.T) {
+	t.Parallel()
+	s := newSystem(t)
+	s.handler.Queue = noDelay{}
+	older, newer := s.lateEvent(t, "evt_1")
+	for _, m := range []event.Message{newer, older} {
+		if done, err := s.handler.Handle(t.Context(), m, ""); !done || err != nil {
+			t.Fatalf("got %v, %v", done, err)
+		}
+	}
+	if got := s.shop.Accepted()["stripe/evt_1"]; got != 1 {
+		t.Fatalf("got %d deliveries, want 1", got)
+	}
+}
+
+func TestALateNoticeIsTakenByOneRoundOnly(t *testing.T) {
+	t.Parallel()
+	s := newSystem(t)
+	s.turn("/off")
+	s.handler.Queue = noDelay{}
+	s.handler.Policy.Deadline = time.Hour
+	for i := range 100 {
+		older, newer := s.lateEvent(t, fmt.Sprintf("evt_%d", i))
+		var group sync.WaitGroup
+		for _, m := range []event.Message{older, newer} {
+			group.Go(func() {
+				if _, err := s.handler.Handle(t.Context(), m, ""); err != nil {
+					t.Error(err)
+				}
+			})
+		}
+		group.Wait()
+		if attempts, err := s.history.Attempts(t.Context(), older.Key()); err != nil || len(attempts) != 1 {
+			t.Fatalf("event %d: got %d attempts, want 1: %v", i, len(attempts), err)
+		}
+	}
+}

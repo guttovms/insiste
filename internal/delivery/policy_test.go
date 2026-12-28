@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/guttovms/insiste/internal/event"
 	"github.com/guttovms/insiste/internal/history"
 )
 
@@ -15,10 +16,10 @@ var production = Policy{
 func TestDecide(t *testing.T) {
 	now := time.Now()
 	record := func(s history.State) *history.Record {
-		return &history.Record{State: s, Round: "current", NextAt: now}
+		return &history.Record{State: s, Round: "current", RoundAt: now, NextAt: now}
 	}
 	late := func(by time.Duration) *history.Record {
-		return &history.Record{State: history.Pending, Round: "current", NextAt: now.Add(-by)}
+		return &history.Record{State: history.Pending, Round: "current", RoundAt: now.Add(-time.Hour), NextAt: now.Add(-by)}
 	}
 	cases := []struct {
 		name  string
@@ -34,12 +35,19 @@ func TestDecide(t *testing.T) {
 		{"pending, same round, 20 minutes late", late(20 * time.Minute), "current", Deliver},
 		{"delivered, same round", record(history.Delivered), "current", Drop},
 		{"delivered, other round", record(history.Delivered), "other", Reopen},
+		{"delivered, older round", record(history.Delivered), "older", Drop},
+		{"gave up, older round", record(history.GaveUp), "older", Drop},
+		{"pending, older round, 20 minutes late", late(20 * time.Minute), "older", Drop},
 		{"gave up, same round", record(history.GaveUp), "current", Drop},
 		{"gave up, other round", record(history.GaveUp), "other", Reopen},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			if got := Decide(c.seen, c.round, now); got != c.want {
+			m := event.Message{Round: c.round, StartedAt: now.Add(time.Second)}
+			if c.round == "older" {
+				m.StartedAt = now.Add(-2 * time.Hour)
+			}
+			if got := Decide(c.seen, m, now); got != c.want {
 				t.Fatalf("got %v, want %v", got, c.want)
 			}
 		})

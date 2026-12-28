@@ -55,7 +55,7 @@ func (s *Store) Content(ctx context.Context, key string) (event.Event, error) {
 func (s *Store) Create(ctx context.Context, m event.Message) (Record, error) {
 	now := s.now().UTC()
 	rec := Record{
-		Key: m.Key(), State: Pending, Round: m.Round,
+		Key: m.Key(), State: Pending, Round: m.Round, RoundAt: m.StartedAt,
 		ReceivedAt: m.ReceivedAt, UpdatedAt: now, NextAt: now, ExpiresAt: m.ReceivedAt.Add(keepFor).Unix(),
 	}
 	if err := s.put(ctx, rec, contentItem, m.Event, nil); err != nil {
@@ -64,9 +64,18 @@ func (s *Store) Create(ctx context.Context, m event.Message) (Record, error) {
 	return rec, s.put(ctx, rec, stateItem, rec, aws.String("attribute_not_exists(pk)"))
 }
 
-func (s *Store) Reopen(ctx context.Context, seen Record, round string) (Record, error) {
+func (s *Store) Reopen(ctx context.Context, seen Record, m event.Message) (Record, error) {
 	rec := seen
-	rec.State, rec.Round, rec.Attempts, rec.UpdatedAt = Pending, round, 0, s.now().UTC()
+	rec.State, rec.Round, rec.RoundAt, rec.Attempts = Pending, m.Round, m.StartedAt, 0
+	return s.resume(ctx, seen, rec)
+}
+
+func (s *Store) Resume(ctx context.Context, seen Record) (Record, error) {
+	return s.resume(ctx, seen, seen)
+}
+
+func (s *Store) resume(ctx context.Context, seen, rec Record) (Record, error) {
+	rec.UpdatedAt = s.now().UTC()
 	rec.NextAt = rec.UpdatedAt
 	return rec, s.update(ctx, seen, rec)
 }
@@ -149,12 +158,12 @@ func (s *Store) put(ctx context.Context, rec Record, sort string, content any, c
 func (s *Store) update(ctx context.Context, seen, rec Record) error {
 	set, err := attributevalue.MarshalMap(map[string]any{
 		":state": rec.State, ":round": rec.Round, ":attempts": rec.Attempts, ":updated": rec.UpdatedAt, ":next": rec.NextAt,
-		":seenState": seen.State, ":seenRound": seen.Round,
+		":roundAt": rec.RoundAt, ":seenState": seen.State, ":seenRound": seen.Round, ":seenNext": seen.NextAt,
 	})
 	if err != nil {
 		return err
 	}
-	expression := "SET #state = :state, #round = :round, #attempts = :attempts, #updated = :updated, #next = :next"
+	expression := "SET #state = :state, #round = :round, #attempts = :attempts, #updated = :updated, #next = :next, #roundAt = :roundAt"
 	if rec.State == Delivered {
 		expression += " REMOVE #open"
 	} else {
@@ -165,10 +174,10 @@ func (s *Store) update(ctx context.Context, seen, rec Record) error {
 		TableName:                 &s.table,
 		Key:                       values{"pk": text(rec.Key), "sk": text(stateItem)},
 		UpdateExpression:          &expression,
-		ConditionExpression:       aws.String("#state = :seenState AND #round = :seenRound"),
+		ConditionExpression:       aws.String("#state = :seenState AND #round = :seenRound AND #next = :seenNext"),
 		ExpressionAttributeValues: set,
 		ExpressionAttributeNames: map[string]string{
-			"#state": "state", "#round": "round", "#attempts": "attempts", "#updated": "updated_at", "#next": "next_at", "#open": "open",
+			"#state": "state", "#round": "round", "#roundAt": "round_at", "#attempts": "attempts", "#updated": "updated_at", "#next": "next_at", "#open": "open",
 		},
 	})
 	return changed(err)

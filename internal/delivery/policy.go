@@ -3,6 +3,7 @@ package delivery
 import (
 	"time"
 
+	"github.com/guttovms/insiste/internal/event"
 	"github.com/guttovms/insiste/internal/history"
 )
 
@@ -28,13 +29,15 @@ const (
 	Deliver
 )
 
-func Decide(seen *history.Record, round string, now time.Time) Action {
+func Decide(seen *history.Record, m event.Message, now time.Time) Action {
 	switch {
 	case seen == nil:
 		return Create
-	case seen.State == history.Pending && seen.Round == round:
+	case seen.State == history.Pending && seen.Round == m.Round:
 		return Deliver
-	case seen.Round == round, seen.State == history.Pending && !seen.Abandoned(now):
+	case seen.Round == m.Round, m.StartedAt.Before(seen.RoundAt):
+		return Drop
+	case seen.State == history.Pending && !seen.Abandoned(now):
 		return Drop
 	default:
 		return Reopen

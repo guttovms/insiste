@@ -24,6 +24,7 @@ type Record struct {
 	Key        string    `dynamodbav:"pk"`
 	State      State     `dynamodbav:"state"`
 	Round      string    `dynamodbav:"round"`
+	RoundAt    time.Time `dynamodbav:"round_at"`
 	Attempts   int       `dynamodbav:"attempts"`
 	ReceivedAt time.Time `dynamodbav:"received_at"`
 	UpdatedAt  time.Time `dynamodbav:"updated_at"`

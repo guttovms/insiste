@@ -75,7 +75,7 @@ Uma **rodada** é um conjunto de tentativas de entregar um aviso. A recepção a
 
 | Item | Conteúdo |
 |---|---|
-| Situação | `pendente`, `entregue` ou `desistiu`, rodada atual, número de tentativas, hora da próxima e datas |
+| Situação | `pendente`, `entregue` ou `desistiu`, rodada atual e seu início, número de tentativas, hora da próxima e datas |
 | Conteúdo | Corpo comprimido e cabeçalhos. Gravado uma vez |
 | Tentativa | Rodada, número, hora, código de resposta ou tipo de erro e duração. Só recebe linhas novas |
 
@@ -105,9 +105,10 @@ Um índice contém só os avisos `pendente` e `desistiu`, que são os que algué
 | `pendente` | Outra | Descarta: já há uma rodada em andamento |
 | `pendente`, com a próxima tentativa atrasada mais de 15 minutos | Outra | Abre uma rodada nova e entrega: a mensagem anterior se perdeu |
 | `entregue` ou `desistiu` | A atual | Descarta: a fila repetiu a mensagem |
-| `entregue` ou `desistiu` | Outra | Abre uma rodada nova e entrega |
+| Qualquer | Iniciada antes da atual | Descarta: uma rodada mais nova já assumiu |
+| `entregue` ou `desistiu` | Outra, mais nova | Abre uma rodada nova e entrega |
 
-A linha do atraso entrou depois da revisão da etapa 1. Sem ela, um aviso cuja mensagem sumisse da fila ficaria preso como `pendente`, e nem o reenvio manual funcionaria. Se a mensagem antiga ainda existir, ela é descartada, porque a rodada já é outra.
+A linha do atraso entrou depois da revisão da etapa 1. Sem ela, um aviso cuja mensagem sumisse da fila ficaria preso como `pendente`, e nem o reenvio manual funcionaria. Se a mensagem antiga ainda existir, ela é descartada, porque a rodada dela começou antes da atual.
 
 A última linha é proposital. Se alguém clicar em "reenviar" no painel da Stripe depois de uma entrega, o aviso vai de novo para a loja. Na dúvida, o Insiste entrega: repetir é melhor do que perder.
 

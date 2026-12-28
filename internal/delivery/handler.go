@@ -19,7 +19,8 @@ import (
 type History interface {
 	Get(ctx context.Context, key string) (*history.Record, error)
 	Create(ctx context.Context, m event.Message) (history.Record, error)
-	Reopen(ctx context.Context, seen history.Record, round string) (history.Record, error)
+	Reopen(ctx context.Context, seen history.Record, m event.Message) (history.Record, error)
+	Resume(ctx context.Context, seen history.Record) (history.Record, error)
 	Save(ctx context.Context, seen, next history.Record, a history.Attempt) error
 }
 
@@ -100,15 +101,18 @@ func (h *Handler) claim(ctx context.Context, m event.Message) (*history.Record, 
 			return nil, err
 		}
 		var rec history.Record
-		switch Decide(seen, m.Round, h.Now()) {
+		switch Decide(seen, m, h.Now()) {
 		case Drop:
 			return nil, nil
 		case Deliver:
-			return seen, nil
+			if !seen.Abandoned(h.Now()) {
+				return seen, nil
+			}
+			rec, err = h.History.Resume(ctx, *seen)
 		case Create:
 			rec, err = h.History.Create(ctx, m)
 		case Reopen:
-			rec, err = h.History.Reopen(ctx, *seen, m.Round)
+			rec, err = h.History.Reopen(ctx, *seen, m)
 		}
 		if err == nil {
 			return &rec, nil

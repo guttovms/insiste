@@ -30,9 +30,13 @@ func (m *memoryHistory) Create(_ context.Context, msg event.Message) (history.Re
 	return *m.rec, nil
 }
 
-func (m *memoryHistory) Reopen(_ context.Context, seen history.Record, round string) (history.Record, error) {
-	m.rec = &history.Record{Key: seen.Key, State: history.Pending, Round: round}
+func (m *memoryHistory) Reopen(_ context.Context, seen history.Record, msg event.Message) (history.Record, error) {
+	m.rec = &history.Record{Key: seen.Key, State: history.Pending, Round: msg.Round}
 	return *m.rec, nil
+}
+
+func (m *memoryHistory) Resume(_ context.Context, seen history.Record) (history.Record, error) {
+	return seen, nil
 }
 
 func (m *memoryHistory) Save(_ context.Context, _, next history.Record, a history.Attempt) error {
