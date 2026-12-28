@@ -17,10 +17,11 @@ const MaxCompressed = 350 << 10
 var ErrTooLarge = errors.New("event too large")
 
 type Event struct {
-	Provider provider.Name `json:"provider" dynamodbav:"provider"`
-	ID       string        `json:"id" dynamodbav:"event_id"`
-	Body     []byte        `json:"body" dynamodbav:"body"`
-	Headers  http.Header   `json:"headers" dynamodbav:"headers"`
+	Provider   provider.Name `json:"provider" dynamodbav:"provider"`
+	ID         string        `json:"id" dynamodbav:"event_id"`
+	Body       []byte        `json:"body" dynamodbav:"body"`
+	Headers    http.Header   `json:"headers" dynamodbav:"headers"`
+	ReceivedAt time.Time     `json:"received_at" dynamodbav:"received_at"`
 }
 
 type Message struct {

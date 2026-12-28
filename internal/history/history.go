@@ -5,6 +5,8 @@ import (
 	"time"
 )
 
+const grace = 15 * time.Minute
+
 type State string
 
 const (
@@ -25,7 +27,13 @@ type Record struct {
 	Attempts   int       `dynamodbav:"attempts"`
 	ReceivedAt time.Time `dynamodbav:"received_at"`
 	UpdatedAt  time.Time `dynamodbav:"updated_at"`
+	NextAt     time.Time `dynamodbav:"next_at"`
 	ExpiresAt  int64     `dynamodbav:"expires_at"`
+}
+
+// Abandoned reports whether the next attempt is so late that its message must be gone.
+func (r Record) Abandoned(now time.Time) bool {
+	return r.State == Pending && now.Sub(r.NextAt) > grace
 }
 
 type Attempt struct {

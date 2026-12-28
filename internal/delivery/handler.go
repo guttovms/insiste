@@ -20,7 +20,7 @@ type History interface {
 	Get(ctx context.Context, key string) (*history.Record, error)
 	Create(ctx context.Context, m event.Message) (history.Record, error)
 	Reopen(ctx context.Context, seen history.Record, round string) (history.Record, error)
-	Save(ctx context.Context, seen history.Record, state history.State, a history.Attempt) error
+	Save(ctx context.Context, seen, next history.Record, a history.Attempt) error
 }
 
 type Delayer interface {
@@ -71,22 +71,23 @@ func (h *Handler) Handle(ctx context.Context, m event.Message, receipt string) (
 	}
 	a.Took = h.Now().Sub(a.At)
 
-	state := history.Delivered
+	next := *rec
+	next.State, next.Attempts = history.Delivered, a.Number
 	var wait time.Duration
 	if a.Failure != "" {
 		var again bool
 		if wait, again = h.Policy.Next(a.Number, m.StartedAt, h.Now(), h.Random()); again {
-			state = history.Pending
+			next.State, next.NextAt = history.Pending, h.Now().UTC().Add(wait)
 		} else {
-			state = history.GaveUp
+			next.State = history.GaveUp
 		}
 	}
-	h.Log.InfoContext(ctx, "attempt", "event", m.Key(), "number", a.Number, "state", state, "status", a.Status, "failure", a.Failure)
+	h.Log.InfoContext(ctx, "attempt", "event", m.Key(), "number", a.Number, "state", next.State, "status", a.Status, "failure", a.Failure)
 
-	if err := h.History.Save(ctx, *rec, state, a); err != nil {
+	if err := h.History.Save(ctx, *rec, next, a); err != nil {
 		return false, err
 	}
-	if state != history.Pending {
+	if next.State != history.Pending {
 		return true, nil
 	}
 	return false, h.Queue.Delay(ctx, receipt, wait)
@@ -99,7 +100,7 @@ func (h *Handler) claim(ctx context.Context, m event.Message) (*history.Record, 
 			return nil, err
 		}
 		var rec history.Record
-		switch Decide(seen, m.Round) {
+		switch Decide(seen, m.Round, h.Now()) {
 		case Drop:
 			return nil, nil
 		case Deliver:

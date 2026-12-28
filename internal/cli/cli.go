@@ -84,7 +84,7 @@ func (c CLI) resend(ctx context.Context, key string) error {
 	if err != nil {
 		return err
 	}
-	if rec.State == history.Pending {
+	if rec.State == history.Pending && !rec.Abandoned(c.Now()) {
 		return fmt.Errorf("%s is still pending, Insiste will keep trying", key)
 	}
 	e, err := c.History.Content(ctx, key)

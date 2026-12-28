@@ -11,6 +11,9 @@ import (
 	"github.com/guttovms/insiste/internal/provider"
 )
 
+// SQS keeps a message for 14 days at most, and the last wait can take 11 hours.
+const maxDeadline = 13 * 24 * time.Hour
+
 type Config struct {
 	Providers map[provider.Name]provider.Provider
 	Targets   map[provider.Name]delivery.Target
@@ -63,8 +66,8 @@ func Load(getenv func(string) string, allowHTTP bool) (Config, error) {
 		deadline = "72h"
 	}
 	var err error
-	if c.Policy.Deadline, err = time.ParseDuration(deadline); err != nil || c.Policy.Deadline <= 0 {
-		problems = append(problems, errors.New("INSISTE_DEADLINE must be a time, like 72h"))
+	if c.Policy.Deadline, err = time.ParseDuration(deadline); err != nil || c.Policy.Deadline <= 0 || c.Policy.Deadline > maxDeadline {
+		problems = append(problems, errors.New("INSISTE_DEADLINE must be a time up to 312h, like 72h"))
 	}
 	return c, errors.Join(problems...)
 }

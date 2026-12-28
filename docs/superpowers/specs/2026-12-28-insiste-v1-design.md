@@ -1,6 +1,6 @@
 # Insiste v1: desenho
 
-Data: 2026-12-28. Desenho geral aprovado; este documento detalha as decisões.
+Data: 2026-12-28. Desenho geral aprovado; este documento detalha as decisões e é atualizado a cada etapa.
 
 ## 1. Objetivo
 
@@ -67,7 +67,7 @@ O código, o comando e o README são em inglês. A especificação e os planos s
 
 ## 5. Dados
 
-**Mensagem na fila:** origem (`stripe` ou `shopify`), identificador do aviso, corpo original comprimido, cabeçalhos que serão repassados, código da rodada e hora de início da rodada.
+**Mensagem na fila:** origem (`stripe` ou `shopify`), identificador do aviso, corpo original comprimido, cabeçalhos que serão repassados, data de chegada, código da rodada e hora de início da rodada.
 
 Uma **rodada** é um conjunto de tentativas de entregar um aviso. A recepção abre a primeira. Um reenvio abre outra. O código é nosso, e não o da mensagem do SQS, porque esse muda quando a mensagem é devolvida da fila de falhas.
 
@@ -75,7 +75,7 @@ Uma **rodada** é um conjunto de tentativas de entregar um aviso. A recepção a
 
 | Item | Conteúdo |
 |---|---|
-| Situação | `pendente`, `entregue` ou `desistiu`, rodada atual, número de tentativas e datas |
+| Situação | `pendente`, `entregue` ou `desistiu`, rodada atual, número de tentativas, hora da próxima e datas |
 | Conteúdo | Corpo comprimido e cabeçalhos. Gravado uma vez |
 | Tentativa | Rodada, número, hora, código de resposta ou tipo de erro e duração. Só recebe linhas novas |
 
@@ -103,8 +103,11 @@ Um índice contém só os avisos `pendente` e `desistiu`, que são os que algué
 | Não existe | Qualquer | Cria como `pendente` e entrega |
 | `pendente` | A atual | Entrega |
 | `pendente` | Outra | Descarta: já há uma rodada em andamento |
+| `pendente`, com a próxima tentativa atrasada mais de 15 minutos | Outra | Abre uma rodada nova e entrega: a mensagem anterior se perdeu |
 | `entregue` ou `desistiu` | A atual | Descarta: a fila repetiu a mensagem |
 | `entregue` ou `desistiu` | Outra | Abre uma rodada nova e entrega |
+
+A linha do atraso entrou depois da revisão da etapa 1. Sem ela, um aviso cuja mensagem sumisse da fila ficaria preso como `pendente`, e nem o reenvio manual funcionaria. Se a mensagem antiga ainda existir, ela é descartada, porque a rodada já é outra.
 
 A última linha é proposital. Se alguém clicar em "reenviar" no painel da Stripe depois de uma entrega, o aviso vai de novo para a loja. Na dúvida, o Insiste entrega: repetir é melhor do que perder.
 
@@ -123,7 +126,7 @@ As esperas são de 1, 5, 15 e 30 minutos e, depois, de 1 hora, com variação de
 
 Se uma tentativa falha depois de 3 dias do início da rodada, o aviso passa a `desistiu` e gera um alerta. Quando a loja volta, um aviso pendente pode levar até cerca de 1 hora para chegar.
 
-As esperas e o prazo são palpites iniciais e ficam na configuração.
+As esperas e o prazo são palpites iniciais e ficam na configuração. O prazo máximo é de 13 dias, porque o SQS guarda uma mensagem por até 14.
 
 ### Comando
 
@@ -131,7 +134,7 @@ As esperas e o prazo são palpites iniciais e ficam na configuração.
 |---|---|
 | `insiste list` | Lista os avisos pendentes e os que desistiram |
 | `insiste show <id>` | Mostra a situação e as tentativas, sem o conteúdo |
-| `insiste resend <id>` | Abre uma rodada nova. Recusa um aviso `pendente` |
+| `insiste resend <id>` | Abre uma rodada nova. Recusa um aviso `pendente`, a não ser que a próxima tentativa esteja atrasada mais de 15 minutos |
 
 ## 7. Falhas previstas
 
@@ -142,6 +145,8 @@ As esperas e o prazo são palpites iniciais e ficam na configuração.
 | O Insiste inteiro está fora do ar | Valem as tentativas da Stripe e da Shopify, como se ele não existisse |
 | A origem envia o mesmo aviso duas vezes durante uma rodada | A segunda mensagem é descartada |
 | A entrega funciona, mas o sistema cai antes de anotar | A loja recebe o aviso duas vezes |
+| O sistema cai entre anotar a situação e a tentativa | O histórico fica sem essa linha. As duas gravações não são uma só porque uma falha perderia também a situação, e a loja receberia o aviso de novo |
+| A mensagem some da fila | Depois de 15 minutos de atraso, um reenvio da origem ou do comando começa de novo |
 | O sistema cai ao marcar a próxima tentativa | A mensagem volta sozinha para a fila em poucos minutos |
 | Uma mensagem derruba o programa sempre | O erro da função gera alerta na hora. Depois de 150 recebimentos, cerca de 7 horas, a mensagem vai para a fila de falhas. Corrigido o defeito, ela é devolvida à fila principal e a mesma rodada continua |
 | O segredo da Stripe é trocado | Avisos com o segredo novo recebem 401 até a configuração mudar. O alerta de assinaturas inválidas avisa |
@@ -156,7 +161,7 @@ O limite de 150 recebimentos fica acima das 76 tentativas normais, para que um a
 - **Segredos:** no Parameter Store, cifrados. Nunca no código, no Terraform nem nos registros. O programa não inicia sem eles.
 - **Endereço da loja:** definido na configuração e só com HTTPS. A exceção é o modo local.
 - **Registros do sistema:** identificador, origem, situação e código de resposta. Nunca corpo, assinatura ou segredo.
-- **Dados pessoais:** os avisos contêm nome, e-mail e endereço de clientes. Situação, tentativas e conteúdo são apagados 30 dias depois da chegada. A exclusão automática do DynamoDB pode atrasar alguns dias.
+- **Dados pessoais:** os avisos contêm nome, e-mail e endereço de clientes. Situação, tentativas e conteúdo são apagados 30 dias depois da chegada. A exclusão automática do DynamoDB pode atrasar alguns dias. Um reenvio perto do fim desse prazo não muda a data, mas a rodada em andamento mantém o conteúdo até terminar, no máximo pelo prazo dela.
 - **Permissões:** cada função só acessa o que usa. A recepção grava na fila e não lê o histórico.
 - **Repositório:** só dados fictícios.
 

@@ -66,8 +66,9 @@ func (h *Handler) accept(w http.ResponseWriter, r *http.Request, name provider.N
 	if err != nil {
 		return id, http.StatusRequestEntityTooLarge, err
 	}
-	e := event.Event{Provider: name, ID: id, Body: packed, Headers: p.Forward(r.Header)}
-	if err := h.Queue.Send(r.Context(), e.NewRound(h.Now())); err != nil {
+	now := h.Now().UTC()
+	e := event.Event{Provider: name, ID: id, Body: packed, Headers: p.Forward(r.Header), ReceivedAt: now}
+	if err := h.Queue.Send(r.Context(), e.NewRound(now)); err != nil {
 		return id, http.StatusInternalServerError, err
 	}
 	return id, http.StatusOK, nil

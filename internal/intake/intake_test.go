@@ -54,6 +54,9 @@ func TestAcceptsASignedNotice(t *testing.T) {
 		if len(q.sent) != 1 || q.sent[0].Key() != string(name)+"/id_1" {
 			t.Fatalf("%s: got %+v", name, q.sent)
 		}
+		if q.sent[0].ReceivedAt.IsZero() {
+			t.Fatalf("%s: the arrival date is missing", name)
+		}
 		if raw, err := q.sent[0].RawBody(); err != nil || !bytes.Equal(raw, body) {
 			t.Fatalf("%s: body changed: %q, %v", name, raw, err)
 		}

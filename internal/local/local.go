@@ -54,8 +54,11 @@ func Setup(ctx context.Context, c awsconn.Clients, name string, visibility time.
 		return "", err
 	}
 	out, err := c.SQS.CreateQueue(ctx, &sqs.CreateQueueInput{
-		QueueName:  &name,
-		Attributes: map[string]string{"VisibilityTimeout": strconv.Itoa(int(visibility.Seconds()))},
+		QueueName: &name,
+		Attributes: map[string]string{
+			"VisibilityTimeout":      strconv.Itoa(int(visibility.Seconds())),
+			"MessageRetentionPeriod": strconv.Itoa(14 * 24 * 60 * 60),
+		},
 	})
 	if err != nil {
 		return "", err
@@ -68,7 +71,9 @@ func Work(ctx context.Context, q *queue.Queue, h *delivery.Handler, log *slog.Lo
 		batch, err := q.Receive(ctx, time.Second)
 		if err != nil && ctx.Err() == nil {
 			log.Error("receive", "error", err)
-			time.Sleep(time.Second)
+			if len(batch) == 0 {
+				time.Sleep(time.Second)
+			}
 		}
 		var group sync.WaitGroup
 		for _, r := range batch {

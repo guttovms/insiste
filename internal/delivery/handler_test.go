@@ -35,8 +35,8 @@ func (m *memoryHistory) Reopen(_ context.Context, seen history.Record, round str
 	return *m.rec, nil
 }
 
-func (m *memoryHistory) Save(_ context.Context, seen history.Record, s history.State, a history.Attempt) error {
-	m.rec = &history.Record{Key: seen.Key, State: s, Round: seen.Round, Attempts: a.Number}
+func (m *memoryHistory) Save(_ context.Context, _, next history.Record, a history.Attempt) error {
+	m.rec = &next
 	m.attempts = append(m.attempts, a)
 	return nil
 }
@@ -121,8 +121,8 @@ func TestAnythingOutside200To299IsAFailure(t *testing.T) {
 		if b.history.rec.State != history.Pending || a.Status != status || a.Failure != "refused" {
 			t.Fatalf("%d: got %+v, %+v", status, b.history.rec, a)
 		}
-		if len(b.delay.waits) != 1 || b.delay.waits[0] != time.Minute {
-			t.Fatalf("%d: got waits %v", status, b.delay.waits)
+		if len(b.delay.waits) != 1 || b.delay.waits[0] != time.Minute || !b.history.rec.NextAt.Equal(b.now.Add(time.Minute)) {
+			t.Fatalf("%d: got waits %v, next at %v", status, b.delay.waits, b.history.rec.NextAt)
 		}
 	}
 }

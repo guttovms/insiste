@@ -28,13 +28,13 @@ const (
 	Deliver
 )
 
-func Decide(seen *history.Record, round string) Action {
+func Decide(seen *history.Record, round string, now time.Time) Action {
 	switch {
 	case seen == nil:
 		return Create
 	case seen.State == history.Pending && seen.Round == round:
 		return Deliver
-	case seen.State == history.Pending, seen.Round == round:
+	case seen.Round == round, seen.State == history.Pending && !seen.Abandoned(now):
 		return Drop
 	default:
 		return Reopen

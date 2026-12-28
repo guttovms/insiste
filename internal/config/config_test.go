@@ -38,6 +38,7 @@ func TestRefusesToStart(t *testing.T) {
 		{"plain http", []string{"STRIPE_WEBHOOK_SECRET", "top-secret", "STRIPE_TARGET_URL", "http://shop.example"}, "https"},
 		{"bad waits", append(stripe, "INSISTE_WAITS", "1m,soon"), "INSISTE_WAITS"},
 		{"wait above the queue limit", append(stripe, "INSISTE_WAITS", "11h"), "INSISTE_WAITS"},
+		{"deadline above what the queue keeps", append(stripe, "INSISTE_DEADLINE", "360h"), "INSISTE_DEADLINE"},
 		{"bad deadline", append(stripe, "INSISTE_DEADLINE", "never"), "INSISTE_DEADLINE"},
 	}
 	for _, c := range cases {

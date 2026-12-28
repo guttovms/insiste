@@ -17,8 +17,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb/types"
+	"github.com/aws/aws-sdk-go-v2/service/sqs"
 	"github.com/guttovms/insiste/internal/awsconn"
 	"github.com/guttovms/insiste/internal/delivery"
 	"github.com/guttovms/insiste/internal/event"
@@ -69,6 +71,7 @@ func run(m *testing.M) int {
 
 type system struct {
 	table   string
+	url     string
 	intake  *intake.Handler
 	handler *delivery.Handler
 	history *history.Store
@@ -107,6 +110,7 @@ func newSystem(t *testing.T) *system {
 	}
 	s := &system{
 		table:   name,
+		url:     url,
 		history: history.New(clients.Dynamo, name, time.Now),
 		queue:   queue.New(clients.SQS, url),
 		shop:    &shop.Shop{Providers: providers},
@@ -219,13 +223,13 @@ type crashOnSave struct {
 	once sync.Once
 }
 
-func (c *crashOnSave) Save(ctx context.Context, seen history.Record, state history.State, a history.Attempt) error {
+func (c *crashOnSave) Save(ctx context.Context, seen, next history.Record, a history.Attempt) error {
 	var err error
 	c.once.Do(func() { err = errors.New("stopped before saving") })
 	if err != nil {
 		return err
 	}
-	return c.History.Save(ctx, seen, state, a)
+	return c.History.Save(ctx, seen, next, a)
 }
 
 func TestStoppingBeforeSavingRepeatsTheDelivery(t *testing.T) {
@@ -347,5 +351,54 @@ func TestEverythingExpires30DaysAfterArrival(t *testing.T) {
 		if got, ok := item["expires_at"].(*types.AttributeValueMemberN); !ok || got.Value != want {
 			t.Fatalf("got %v, want %s in %v", item["expires_at"], want, item["sk"])
 		}
+	}
+}
+
+func TestARoundAfterTheExpiryKeepsTheArrivalDate(t *testing.T) {
+	t.Parallel()
+	s := newSystem(t)
+	arrived := time.Now().AddDate(0, 0, -29)
+	e := event.Event{Provider: provider.Stripe, ID: "evt_1", Body: []byte("x"), ReceivedAt: arrived}
+	if _, err := s.history.Create(t.Context(), e.NewRound(arrived)); err != nil {
+		t.Fatal(err)
+	}
+	stored, err := s.history.Content(t.Context(), "stripe/evt_1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := clients.Dynamo.DeleteItem(t.Context(), &dynamodb.DeleteItemInput{
+		TableName: &s.table,
+		Key: map[string]types.AttributeValue{
+			"pk": &types.AttributeValueMemberS{Value: "stripe/evt_1"},
+			"sk": &types.AttributeValueMemberS{Value: "STATE"},
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	rec, err := s.history.Create(t.Context(), stored.NewRound(time.Now()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := arrived.AddDate(0, 0, 30).Unix(); rec.ExpiresAt != want || rec.ReceivedAt.Unix() != arrived.Unix() {
+		t.Fatalf("got %+v, want it to expire at %d", rec, want)
+	}
+}
+
+func TestABadMessageDoesNotHoldTheOthers(t *testing.T) {
+	t.Parallel()
+	s := newSystem(t)
+	if _, err := clients.SQS.SendMessage(t.Context(), &sqs.SendMessageInput{
+		QueueUrl: &s.url, MessageBody: aws.String(`{"id": "Maria Exemplo`),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	s.send(t, provider.Stripe, "evt_1")
+	batch, err := s.queue.Receive(t.Context(), time.Second)
+	if len(batch) != 1 || batch[0].Message.Key() != "stripe/evt_1" {
+		t.Fatalf("got %d messages", len(batch))
+	}
+	if err == nil || strings.Contains(err.Error(), "Maria") {
+		t.Fatalf("got %v, want an error without the content", err)
 	}
 }

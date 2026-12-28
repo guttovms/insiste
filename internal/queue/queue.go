@@ -3,6 +3,8 @@ package queue
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"math"
 	"time"
 
@@ -51,12 +53,15 @@ func (q *Queue) Receive(ctx context.Context, wait time.Duration) ([]Received, er
 	if err != nil {
 		return nil, err
 	}
-	batch := make([]Received, len(out.Messages))
-	for i, m := range out.Messages {
-		batch[i].Receipt = *m.ReceiptHandle
-		if err := json.Unmarshal([]byte(*m.Body), &batch[i].Message); err != nil {
-			return nil, err
+	var batch []Received
+	var unreadable []error
+	for _, m := range out.Messages {
+		r := Received{Receipt: *m.ReceiptHandle}
+		if json.Unmarshal([]byte(*m.Body), &r.Message) != nil {
+			unreadable = append(unreadable, fmt.Errorf("unreadable message %s", *m.MessageId))
+			continue
 		}
+		batch = append(batch, r)
 	}
-	return batch, nil
+	return batch, errors.Join(unreadable...)
 }

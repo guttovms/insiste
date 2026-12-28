@@ -13,7 +13,13 @@ var production = Policy{
 }
 
 func TestDecide(t *testing.T) {
-	record := func(s history.State) *history.Record { return &history.Record{State: s, Round: "current"} }
+	now := time.Now()
+	record := func(s history.State) *history.Record {
+		return &history.Record{State: s, Round: "current", NextAt: now}
+	}
+	late := func(by time.Duration) *history.Record {
+		return &history.Record{State: history.Pending, Round: "current", NextAt: now.Add(-by)}
+	}
 	cases := []struct {
 		name  string
 		seen  *history.Record
@@ -23,6 +29,9 @@ func TestDecide(t *testing.T) {
 		{"new event", nil, "any", Create},
 		{"pending, same round", record(history.Pending), "current", Deliver},
 		{"pending, other round", record(history.Pending), "other", Drop},
+		{"pending, other round, 10 minutes late", late(10 * time.Minute), "other", Drop},
+		{"pending, other round, 20 minutes late", late(20 * time.Minute), "other", Reopen},
+		{"pending, same round, 20 minutes late", late(20 * time.Minute), "current", Deliver},
 		{"delivered, same round", record(history.Delivered), "current", Drop},
 		{"delivered, other round", record(history.Delivered), "other", Reopen},
 		{"gave up, same round", record(history.GaveUp), "current", Drop},
@@ -30,7 +39,7 @@ func TestDecide(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			if got := Decide(c.seen, c.round); got != c.want {
+			if got := Decide(c.seen, c.round, now); got != c.want {
 				t.Fatalf("got %v, want %v", got, c.want)
 			}
 		})
