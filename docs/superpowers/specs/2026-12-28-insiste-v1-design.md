@@ -1,0 +1,232 @@
+# Insiste v1: desenho
+
+Data: 2026-12-28. Desenho geral aprovado; este documento detalha as decisões.
+
+## 1. Objetivo
+
+Evitar que uma loja perca avisos de venda (webhooks) da Stripe e da Shopify quando o servidor dela está fora do ar. O Insiste recebe o aviso no lugar da loja, guarda e tenta entregar até ela aceitar.
+
+**A dor:** a Shopify tenta entregar um aviso [8 vezes em 4 horas](https://shopify.dev/changelog/updates-to-webhook-retry-mechanism) e depois [apaga a assinatura](https://shopify.dev/docs/apps/build/webhooks/verify-deliveries), se ela foi criada pela Admin API. A Stripe insiste por três dias e [ensina a buscar o que faltou com um script](https://docs.stripe.com/webhooks/process-undelivered-events). Não temos dado de quantas vendas se perdem assim, então o README não vai citar nenhum número.
+
+**O que já existe:** Hookdeck, Convoy e Svix resolvem problemas parecidos. O Insiste é um projeto de portfólio, menor e específico, e o README dirá isso.
+
+**Público:** loja que recebe avisos da Stripe ou da Shopify em um servidor próprio.
+
+**Pronto quando:**
+
+1. um aviso assinado chega à loja com assinatura válida, mesmo entregue horas depois;
+2. na prova da seção 11, com a loja 5 horas fora do ar, os 1.000 avisos enviados chegam;
+3. a infraestrutura é criada e apagada com um comando do Terraform, depois da preparação única da conta (local do estado e acesso do GitHub);
+4. o projeto roda em outra máquina, sem conta na AWS, seguindo só o README.
+
+## 2. Fora desta versão
+
+Painel web, outras plataformas, várias lojas, os novos Shopify Events (só os webhooks clássicos entram), filtro ou transformação de avisos, garantia de ordem, Kubernetes e domínio próprio.
+
+O Kubernetes ficou de fora porque o serviço gerenciado da AWS é cobrado por hora e um sistema deste tamanho não precisa dele.
+
+## 3. Tecnologia
+
+- Go 1.27.
+- AWS: Lambda com endereço público próprio (function URL), SQS, DynamoDB, Parameter Store, CloudWatch, SNS e S3, que só guarda o estado do Terraform.
+- Terraform para a infraestrutura e GitHub Actions para testes e deploy.
+- Testes com Testcontainers, ElasticMQ (no lugar do SQS) e DynamoDB Local.
+
+| Decisão | Alternativa descartada | Motivo |
+|---|---|---|
+| Lambda | Servidor sempre ligado | Só roda quando chega aviso e tem cota gratuita permanente |
+| SQS como única gravação na chegada | Gravar no banco e na fila | Com duas gravações, uma pode falhar sem a outra |
+| DynamoDB | PostgreSQL | Tem cota gratuita permanente e não exige servidor |
+| Parameter Store | Secrets Manager | O parâmetro padrão não é cobrado |
+| ElasticMQ e DynamoDB Local | LocalStack | Desde março de 2026 o LocalStack [exige conta](https://blog.localstack.cloud/the-road-ahead-for-localstack/) |
+| Function URL | API Gateway | Não precisamos de nada além de um endereço HTTPS |
+
+## 4. Partes do sistema
+
+```
+Stripe / Shopify ──► recepção ──► fila ──► entrega ──► loja
+                                   ▲          │
+                     comando ──────┘          ▼
+                        ▲                 histórico
+                        └─────────────────────┘
+```
+
+| Parte | Responsabilidade | Depende de |
+|---|---|---|
+| `provider` | Conferir e refazer a assinatura da Stripe e da Shopify, e achar o identificador do aviso | Nada |
+| `intake` | Receber, conferir, gravar na fila e responder | `provider` e fila |
+| `delivery` | Decidir o que fazer com cada mensagem, entregar e marcar a próxima tentativa | `provider`, fila, histórico e relógio |
+| `history` | Situação, tentativas e conteúdo de cada aviso | DynamoDB |
+| `cmd/insiste` | Comando para listar, ver e reenviar avisos | `history` e fila |
+| `cmd/local` | Rodar tudo em um computador, sem AWS | Todas |
+| `cmd/shop` | Loja falsa, que pode ser desligada | `provider` |
+
+`provider` e as regras de `delivery` são Go puro, sem AWS, e são testados sozinhos. A hora vem sempre de um relógio injetado.
+
+O código, o comando e o README são em inglês. A especificação e os planos são em português.
+
+## 5. Dados
+
+**Mensagem na fila:** origem (`stripe` ou `shopify`), identificador do aviso, corpo original comprimido, cabeçalhos que serão repassados, código da rodada e hora de início da rodada.
+
+Uma **rodada** é um conjunto de tentativas de entregar um aviso. A recepção abre a primeira. Um reenvio abre outra. O código é nosso, e não o da mensagem do SQS, porque esse muda quando a mensagem é devolvida da fila de falhas.
+
+**Tabela única no DynamoDB**, com três tipos de item por aviso:
+
+| Item | Conteúdo |
+|---|---|
+| Situação | `pendente`, `entregue` ou `desistiu`, rodada atual, número de tentativas e datas |
+| Conteúdo | Corpo comprimido e cabeçalhos. Gravado uma vez |
+| Tentativa | Rodada, número, hora, código de resposta ou tipo de erro e duração. Só recebe linhas novas |
+
+O conteúdo é separado porque o DynamoDB [cobra a atualização pelo tamanho do item inteiro](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/read-write-operations.html). Junto da situação, um aviso de 10 KB custaria dez vezes mais a cada tentativa.
+
+Um índice contém só os avisos `pendente` e `desistiu`, que são os que alguém precisa procurar.
+
+**Identificador do aviso:** o campo `id` do evento na Stripe e o cabeçalho `X-Shopify-Webhook-Id` na Shopify. O `X-Shopify-Event-Id` não serve, porque [se repete em entregas diferentes](https://shopify.dev/docs/apps/build/webhooks/verify-deliveries).
+
+**Tamanho:** o corpo comprimido pode ter até 350 KB, porque um item do DynamoDB vai até 400 KB. A verificação é feita na chegada. Um aviso maior recebe 413 e gera alerta, para não ser aceito e depois falhar.
+
+## 6. Fluxo
+
+### Chegada
+
+1. O aviso chega em `/stripe` ou `/shopify`. Outro caminho recebe 404.
+2. A assinatura é conferida. Se for inválida, 401 e nada é gravado.
+3. A mensagem é gravada na fila.
+4. Só depois da gravação a resposta é 200. Se ela falhar, a resposta é 500, e a própria Stripe ou Shopify tenta de novo.
+
+### Decisão da entrega
+
+| Situação do aviso | Rodada da mensagem | O que acontece |
+|---|---|---|
+| Não existe | Qualquer | Cria como `pendente` e entrega |
+| `pendente` | A atual | Entrega |
+| `pendente` | Outra | Descarta: já há uma rodada em andamento |
+| `entregue` ou `desistiu` | A atual | Descarta: a fila repetiu a mensagem |
+| `entregue` ou `desistiu` | Outra | Abre uma rodada nova e entrega |
+
+A última linha é proposital. Se alguém clicar em "reenviar" no painel da Stripe depois de uma entrega, o aviso vai de novo para a loja. Na dúvida, o Insiste entrega: repetir é melhor do que perder.
+
+### Entrega
+
+- O corpo vai para a loja byte a byte como chegou, com os cabeçalhos da origem.
+- **Stripe:** a assinatura é refeita com a hora atual e o mesmo segredo. A biblioteca oficial [recusa assinaturas com mais de 5 minutos](https://github.com/stripe/stripe-go/blob/master/webhook/client.go), então a original não serviria.
+- **Shopify:** a assinatura original é repassada, porque cobre só o corpo e não tem hora.
+- Qualquer resposta de 200 a 299 é sucesso. Outra resposta, erro de conexão ou espera acima de 10 segundos é falha. Redirecionamentos não são seguidos.
+
+A loja não muda o código. Ela só troca o endereço cadastrado na Stripe ou na Shopify.
+
+### Novas tentativas
+
+As esperas são de 1, 5, 15 e 30 minutos e, depois, de 1 hora, com variação de até 10% para que os avisos não voltem todos juntos. São cerca de 76 tentativas em 3 dias.
+
+Se uma tentativa falha depois de 3 dias do início da rodada, o aviso passa a `desistiu` e gera um alerta. Quando a loja volta, um aviso pendente pode levar até cerca de 1 hora para chegar.
+
+As esperas e o prazo são palpites iniciais e ficam na configuração.
+
+### Comando
+
+| Comando | O que faz |
+|---|---|
+| `insiste list` | Lista os avisos pendentes e os que desistiram |
+| `insiste show <id>` | Mostra a situação e as tentativas, sem o conteúdo |
+| `insiste resend <id>` | Abre uma rodada nova. Recusa um aviso `pendente` |
+
+## 7. Falhas previstas
+
+| Falha | O que acontece |
+|---|---|
+| A loja está fora do ar | Novas tentativas por 3 dias e, no limite, `desistiu` com alerta |
+| A fila está fora do ar na chegada | Resposta 500. A Stripe ou a Shopify tenta de novo |
+| O Insiste inteiro está fora do ar | Valem as tentativas da Stripe e da Shopify, como se ele não existisse |
+| A origem envia o mesmo aviso duas vezes durante uma rodada | A segunda mensagem é descartada |
+| A entrega funciona, mas o sistema cai antes de anotar | A loja recebe o aviso duas vezes |
+| O sistema cai ao marcar a próxima tentativa | A mensagem volta sozinha para a fila em poucos minutos |
+| Uma mensagem derruba o programa sempre | O erro da função gera alerta na hora. Depois de 150 recebimentos, cerca de 7 horas, a mensagem vai para a fila de falhas. Corrigido o defeito, ela é devolvida à fila principal e a mesma rodada continua |
+| O segredo da Stripe é trocado | Avisos com o segredo novo recebem 401 até a configuração mudar. O alerta de assinaturas inválidas avisa |
+
+**O que o Insiste não garante:** entrega única e ordem. A loja precisa ignorar avisos repetidos, como a Stripe e a Shopify já pedem. O README dirá isso.
+
+O limite de 150 recebimentos fica acima das 76 tentativas normais, para que um aviso saudável nunca caia na fila de falhas.
+
+## 8. Segurança e privacidade
+
+- **Assinatura:** comparação em tempo constante. A da Stripe é recusada na chegada se tiver mais de 5 minutos.
+- **Segredos:** no Parameter Store, cifrados. Nunca no código, no Terraform nem nos registros. O programa não inicia sem eles.
+- **Endereço da loja:** definido na configuração e só com HTTPS. A exceção é o modo local.
+- **Registros do sistema:** identificador, origem, situação e código de resposta. Nunca corpo, assinatura ou segredo.
+- **Dados pessoais:** os avisos contêm nome, e-mail e endereço de clientes. Situação, tentativas e conteúdo são apagados 30 dias depois da chegada. A exclusão automática do DynamoDB pode atrasar alguns dias.
+- **Permissões:** cada função só acessa o que usa. A recepção grava na fila e não lê o histórico.
+- **Repositório:** só dados fictícios.
+
+### Conta da AWS
+
+O projeto usa uma conta própria e um perfil chamado `insiste`. O Terraform declara o número da conta em `allowed_account_ids` e recusa qualquer outra. O comando exige o perfil e nunca usa o `default`. Isso existe porque o mesmo computador pode ter acesso a outras contas.
+
+### Deploy
+
+- O GitHub Actions entra na AWS por OIDC, um acesso temporário que dispensa chave guardada no GitHub.
+- Só a branch `main` deste repositório pode alterar a infraestrutura. Um PR roda os testes e a validação do Terraform, sem acesso à AWS.
+
+## 9. Custo
+
+Meta: zero. A recomendação é uma conta nova no [plano gratuito](https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/free-tier-plans.html), que não gera cobrança e termina em até 6 meses. Ele só vale para quem nunca teve conta na AWS.
+
+| Serviço | Cota mensal gratuita | Na prova das 5 horas, no máximo |
+|---|---|---|
+| Lambda | 1 milhão de chamadas | 21 mil, incluindo a loja falsa |
+| SQS | 1 milhão de pedidos | 21 mil |
+| DynamoDB | 25 unidades de escrita por segundo e 25 GB | Cerca de 2 unidades por tentativa |
+
+O maior gasto do SQS não vem dos avisos. A Lambda consulta a fila o tempo todo, mesmo vazia. Com cinco consultas simultâneas de 20 segundos, são cerca de 650 mil pedidos por mês (estimativa nossa, a medir na etapa 3). Por isso só uma fila tem consumidor, e a fila de falhas é apenas observada por alarme.
+
+O DynamoDB usa capacidade provisionada, porque é ela que a cota gratuita cobre. O estado do Terraform no S3 ocupa poucos KB e sai dos créditos do plano gratuito.
+
+**Se a conta não puder ser do plano gratuito**, um endereço público pode gerar cobrança em caso de abuso. Nesse caso, a etapa 2 inclui um desligamento automático da recepção acima de um limite diário de chamadas. Um aviso de orçamento sozinho não basta, porque só avisa.
+
+## 10. Testes
+
+1. **Assinaturas:** válida, inválida, vencida, corpo alterado e cabeçalho ausente. A assinatura refeita da Stripe é conferida com a biblioteca oficial.
+2. **Decisão:** todas as linhas da tabela da seção 6, sem AWS.
+3. **Esperas:** a sequência completa e a desistência, avançando o relógio.
+4. **Fila e banco, em ElasticMQ e DynamoDB Local:** chegada, entrega, nova tentativa, rodada nova e reenvio.
+5. **Queda:** o programa para depois de entregar e antes de anotar, e entre a falha e a marcação da próxima tentativa. Nenhum aviso se perde.
+6. **Avisos simultâneos:** duas mensagens do mesmo aviso ao mesmo tempo, repetidas 100 vezes. Só uma rodada segue.
+7. **Privacidade:** nenhum registro contém o corpo, a assinatura ou o segredo.
+
+ElasticMQ e DynamoDB Local imitam a AWS, mas não a ligação entre a fila e a Lambda. Essa parte só é testada na AWS, na etapa 2.
+
+## 11. A prova
+
+1. A loja falsa roda na AWS e guarda o identificador de cada aviso que aceita.
+2. A loja é desligada por 5 horas, mais do que as 4 da Shopify.
+3. Durante a queda, 1.000 avisos fictícios e assinados são enviados.
+4. A loja volta. Quando a fila esvazia, os identificadores enviados e os aceitos são comparados.
+
+O README mostra o total enviado, o total entregue, os repetidos, o tempo até o último aviso chegar e o gráfico da fila. O resultado é publicado mesmo que não seja perfeito.
+
+Além disso, um evento real da conta de teste da Stripe passa pelo caminho completo. Não há teste com uma loja real da Shopify, e o README dirá isso.
+
+A prova mostra que o sistema se recupera de uma queda da loja. **Ela não mostra quantas vendas uma loja real perderia sem ele.**
+
+## 12. Observabilidade
+
+- **Medidas:** avisos recebidos, entregues, tentativas com falha, desistências, assinaturas inválidas e idade da mensagem mais antiga.
+- **Alertas por e-mail:** desistência, mensagem na fila de falhas, erro na recepção ou na entrega, aviso grande demais e assinaturas inválidas repetidas.
+- Um painel do CloudWatch reúne as medidas e fornece o gráfico da prova.
+
+## 13. Etapas
+
+1. **Núcleo:** assinaturas, recepção, entrega, histórico, comando e modo local. Não precisa de AWS.
+2. **Nuvem:** conta, Terraform, deploy pelo GitHub Actions e um aviso percorrendo o caminho real.
+3. **Prova:** medidas, alertas, medição do uso da fila vazia e a queda de 5 horas.
+4. **Publicação:** README em inglês com o resultado e revisão antes de tornar público.
+
+Cada etapa termina com os testes passando e pode ser mostrada sozinha. Antes do fim do plano gratuito, o ambiente é apagado com o Terraform. O README e o gráfico ficam como registro.
+
+## 14. Antes de cada etapa
+
+- **Etapa 1:** instalar o Go.
+- **Etapa 2:** saber se já houve uma conta pessoal na AWS, criar a conta, conferir se o plano gratuito aceita todos os serviços da seção 3, instalar o Terraform e criar o repositório privado no GitHub.
+- **Etapa 3:** conferir as cotas gratuitas de medidas e alarmes do CloudWatch.
