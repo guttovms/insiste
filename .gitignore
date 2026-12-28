@@ -1,0 +1,10 @@
+.env
+.local/
+.idea/
+.vscode/
+.DS_Store
+*.test
+*.out
+.terraform/
+*.tfstate*
+*.tfvars
