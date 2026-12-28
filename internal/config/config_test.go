@@ -59,3 +59,13 @@ func TestPlainHTTPOnlyWhenAllowed(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestProvidersNeedASecret(t *testing.T) {
+	if _, err := Providers(func(string) string { return "" }); err == nil {
+		t.Fatal("it started without a secret")
+	}
+	found, err := Providers(func(key string) string { return map[string]string{"SHOPIFY_WEBHOOK_SECRET": "s"}[key] })
+	if err != nil || len(found) != 1 || found["shopify"] == nil {
+		t.Fatalf("got %v, %v", found, err)
+	}
+}

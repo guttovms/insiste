@@ -20,6 +20,20 @@ type Config struct {
 	Policy    delivery.Policy
 }
 
+func Providers(getenv func(string) string) (map[provider.Name]provider.Provider, error) {
+	found := map[provider.Name]provider.Provider{}
+	if secret := getenv("STRIPE_WEBHOOK_SECRET"); secret != "" {
+		found[provider.Stripe] = provider.NewStripe(secret)
+	}
+	if secret := getenv("SHOPIFY_WEBHOOK_SECRET"); secret != "" {
+		found[provider.Shopify] = provider.NewShopify(secret)
+	}
+	if len(found) == 0 {
+		return nil, errors.New("set the secret of Stripe, Shopify or both")
+	}
+	return found, nil
+}
+
 func Load(getenv func(string) string, allowHTTP bool) (Config, error) {
 	c := Config{
 		Providers: map[provider.Name]provider.Provider{},
