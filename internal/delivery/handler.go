@@ -1,0 +1,148 @@
+package delivery
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"time"
+
+	"github.com/guttovms/insiste/internal/event"
+	"github.com/guttovms/insiste/internal/history"
+	"github.com/guttovms/insiste/internal/provider"
+)
+
+type History interface {
+	Get(ctx context.Context, key string) (*history.Record, error)
+	Create(ctx context.Context, m event.Message) (history.Record, error)
+	Reopen(ctx context.Context, seen history.Record, round string) (history.Record, error)
+	Save(ctx context.Context, seen history.Record, state history.State, a history.Attempt) error
+}
+
+type Delayer interface {
+	Delay(ctx context.Context, receipt string, wait time.Duration) error
+}
+
+type Target struct {
+	Provider provider.Provider
+	URL      string
+}
+
+type Handler struct {
+	Targets map[provider.Name]Target
+	History History
+	Queue   Delayer
+	Client  *http.Client
+	Policy  Policy
+	Now     func() time.Time
+	Random  func() float64
+	Log     *slog.Logger
+}
+
+func NewClient() *http.Client {
+	return &http.Client{
+		Timeout:       10 * time.Second,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
+}
+
+// Handle reports whether the message can leave the queue.
+func (h *Handler) Handle(ctx context.Context, m event.Message, receipt string) (bool, error) {
+	target, ok := h.Targets[m.Provider]
+	if !ok {
+		return false, fmt.Errorf("no target for provider %q", m.Provider)
+	}
+	rec, err := h.claim(ctx, m)
+	if err != nil {
+		return false, err
+	}
+	if rec == nil {
+		h.Log.InfoContext(ctx, "dropped", "event", m.Key())
+		return true, nil
+	}
+
+	a := history.Attempt{Round: m.Round, Number: rec.Attempts + 1, At: h.Now()}
+	if a.Status, a.Failure, err = h.post(ctx, m, target); err != nil {
+		return false, err
+	}
+	a.Took = h.Now().Sub(a.At)
+
+	state := history.Delivered
+	var wait time.Duration
+	if a.Failure != "" {
+		var again bool
+		if wait, again = h.Policy.Next(a.Number, m.StartedAt, h.Now(), h.Random()); again {
+			state = history.Pending
+		} else {
+			state = history.GaveUp
+		}
+	}
+	h.Log.InfoContext(ctx, "attempt", "event", m.Key(), "number", a.Number, "state", state, "status", a.Status, "failure", a.Failure)
+
+	if err := h.History.Save(ctx, *rec, state, a); err != nil {
+		return false, err
+	}
+	if state != history.Pending {
+		return true, nil
+	}
+	return false, h.Queue.Delay(ctx, receipt, wait)
+}
+
+func (h *Handler) claim(ctx context.Context, m event.Message) (*history.Record, error) {
+	for range 3 {
+		seen, err := h.History.Get(ctx, m.Key())
+		if err != nil {
+			return nil, err
+		}
+		var rec history.Record
+		switch Decide(seen, m.Round) {
+		case Drop:
+			return nil, nil
+		case Deliver:
+			return seen, nil
+		case Create:
+			rec, err = h.History.Create(ctx, m)
+		case Reopen:
+			rec, err = h.History.Reopen(ctx, *seen, m.Round)
+		}
+		if err == nil {
+			return &rec, nil
+		}
+		if !errors.Is(err, history.ErrChanged) {
+			return nil, err
+		}
+	}
+	return nil, history.ErrChanged
+}
+
+func (h *Handler) post(ctx context.Context, m event.Message, target Target) (int, string, error) {
+	body, err := m.RawBody()
+	if err != nil {
+		return 0, "", err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, target.URL, bytes.NewReader(body))
+	if err != nil {
+		return 0, "", err
+	}
+	req.Header = m.Headers.Clone()
+	target.Provider.Sign(req.Header, body, h.Now())
+
+	res, err := h.Client.Do(req)
+	if err != nil {
+		var network net.Error
+		if errors.As(err, &network) && network.Timeout() {
+			return 0, "timeout", nil
+		}
+		return 0, "connection", nil
+	}
+	defer res.Body.Close()
+	io.Copy(io.Discard, io.LimitReader(res.Body, 64<<10))
+	if res.StatusCode < 200 || res.StatusCode > 299 {
+		return res.StatusCode, "refused", nil
+	}
+	return res.StatusCode, "", nil
+}
