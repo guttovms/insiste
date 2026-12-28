@@ -191,6 +191,8 @@ O DynamoDB usa capacidade provisionada, porque é ela que a cota gratuita cobre.
 
 **Um endereço público pode gerar cobrança em caso de abuso.** Por isso, com ou sem plano gratuito, a recepção e a loja falsa param sozinhas quando uma delas passa de 600 chamadas em uma hora. Se as duas ficassem o mês inteiro logo abaixo desse limite, somariam 893 mil chamadas, dentro da cota. O alarme leva alguns minutos para agir, e até lá cada uma aceita no máximo 10 execuções simultâneas. A entrega respeita o mesmo número: no máximo 10 avisos ao mesmo tempo, para não derrubar uma loja que acabou de voltar. Um deploy não reabre o que foi fechado. Um aviso de orçamento sozinho não basta, porque só avisa.
 
+**Limite conhecido:** gravar um aviso de 350 KB comprimidos gasta cerca de 350 unidades de escrita, e a tabela ganha 15 por segundo. Muitos avisos desse tamanho em poucos minutos atrasam as entregas, inclusive as pequenas. Nada se perde, porque as mensagens continuam na fila.
+
 ## 10. Testes
 
 1. **Assinaturas:** válida, inválida, vencida, corpo alterado e cabeçalho ausente. A assinatura refeita da Stripe é conferida com a biblioteca oficial.

@@ -58,7 +58,7 @@ run "queue" {
     error_message = "A notice of 350 KB grows to 470 KB in the queue, and the provider defaults to 256 KB."
   }
   assert {
-    condition     = aws_lambda_event_source_mapping.delivery.batch_size * one(aws_lambda_event_source_mapping.delivery.scaling_config).maximum_concurrency <= 10
+    condition     = aws_lambda_event_source_mapping.delivery.batch_size * one(aws_lambda_event_source_mapping.delivery.scaling_config).maximum_concurrency <= local.public_concurrency
     error_message = "More deliveries at once than the shop accepts would be refused while it is open."
   }
   assert {
@@ -99,12 +99,8 @@ run "breaker" {
   }
 }
 
-run "account_with_a_low_limit" {
+run "deploy_log" {
   command = plan
-
-  variables {
-    public_concurrency = -1
-  }
 
   assert {
     condition     = issensitive(output.intake_url)

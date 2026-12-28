@@ -3,7 +3,7 @@
 Two Terraform stacks in `us-east-1`.
 
 - `account` is applied by hand, once: state bucket, GitHub access, one role per function, budget and alert emails.
-- `app` is deployed by GitHub Actions on every merge to `main`: functions, queues, table and the breaker. Its role cannot change permissions, and it has no direct access to secrets or notices. Whoever can push to `main` can still reach them by changing the code of a function, so the branch is the real protection.
+- `app` is deployed by GitHub Actions on every merge to `main`: functions, queues, table and the breaker. Its role cannot change IAM roles and has no direct access to secrets or notices. That is not a wall: whoever can push to `main`, or holds its credentials, can still reach them by changing the code of a function or who may call it. The branch is the real protection.
 
 Every command names its profile. Nothing here uses `default`.
 
@@ -33,6 +33,19 @@ printf '%s' "$(openssl rand -hex 32)" | aws ssm put-parameter --profile insiste 
 ```
 
 A running function keeps the old value until it restarts.
+
+## Limit of the account
+
+The intake and the shop reserve 10 executions each, and AWS wants 100 more left free. That room is what lets the breaker run during an abuse, so an account with a lower limit needs an increase first, which is free:
+
+```bash
+code=$(aws service-quotas list-service-quotas --profile insiste --region us-east-1 --service-code lambda \
+  --query "Quotas[?QuotaName=='Concurrent executions'].QuotaCode" --output text)
+aws service-quotas request-service-quota-increase --profile insiste --region us-east-1 \
+  --service-code lambda --quota-code "$code" --desired-value 1000
+```
+
+A deploy never changes the reservation of a function that already exists. To change it, edit the code and run the command in "Reopen after the breaker" with the new number.
 
 ## Address of the intake
 

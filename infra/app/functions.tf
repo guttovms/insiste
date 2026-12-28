@@ -1,5 +1,6 @@
 locals {
-  delivery_timeout = 30
+  delivery_timeout   = 30
+  public_concurrency = 10
 
   secrets = {
     STRIPE_WEBHOOK_SECRET_PARAMETER  = "/insiste/stripe-webhook-secret"
@@ -15,7 +16,7 @@ module "intake" {
   build              = var.build
   timeout            = 10
   public             = true
-  public_concurrency = var.public_concurrency
+  public_concurrency = local.public_concurrency
   environment        = merge(local.secrets, { INSISTE_QUEUE_URL = aws_sqs_queue.notices.url })
 }
 
@@ -27,7 +28,7 @@ module "shop" {
   build              = var.build
   timeout            = 10
   public             = true
-  public_concurrency = var.public_concurrency
+  public_concurrency = local.public_concurrency
   environment        = local.secrets
 }
 
