@@ -1,0 +1,71 @@
+package delivery
+
+import (
+	"testing"
+	"time"
+
+	"github.com/guttovms/insiste/internal/history"
+)
+
+var production = Policy{
+	Waits:    []time.Duration{time.Minute, 5 * time.Minute, 15 * time.Minute, 30 * time.Minute, time.Hour},
+	Deadline: 72 * time.Hour,
+}
+
+func TestDecide(t *testing.T) {
+	record := func(s history.State) *history.Record { return &history.Record{State: s, Round: "current"} }
+	cases := []struct {
+		name  string
+		seen  *history.Record
+		round string
+		want  Action
+	}{
+		{"new event", nil, "any", Create},
+		{"pending, same round", record(history.Pending), "current", Deliver},
+		{"pending, other round", record(history.Pending), "other", Drop},
+		{"delivered, same round", record(history.Delivered), "current", Drop},
+		{"delivered, other round", record(history.Delivered), "other", Reopen},
+		{"gave up, same round", record(history.GaveUp), "current", Drop},
+		{"gave up, other round", record(history.GaveUp), "other", Reopen},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := Decide(c.seen, c.round); got != c.want {
+				t.Fatalf("got %v, want %v", got, c.want)
+			}
+		})
+	}
+}
+
+func TestWaitsUntilItGivesUp(t *testing.T) {
+	start := time.Date(2026, 12, 28, 12, 0, 0, 0, time.UTC)
+	now := start
+	var minutes []int
+	attempts := 0
+	for {
+		attempts++
+		wait, again := production.Next(attempts, start, now, 0.5)
+		if !again {
+			break
+		}
+		now = now.Add(wait)
+		minutes = append(minutes, int(now.Sub(start).Minutes()))
+	}
+	for i, want := range []int{1, 6, 21, 51, 111, 171, 231, 291, 351} {
+		if minutes[i] != want {
+			t.Fatalf("attempt %d at minute %d, want %d", i+2, minutes[i], want)
+		}
+	}
+	if attempts != 77 {
+		t.Fatalf("got %d attempts, want 77: 76 within 3 days and the last one", attempts)
+	}
+}
+
+func TestWaitVariesUpToTenPercent(t *testing.T) {
+	now := time.Now()
+	shortest, _ := production.Next(9, now, now, 0)
+	longest, _ := production.Next(9, now, now, 1)
+	if shortest.Round(time.Second) != 54*time.Minute || longest.Round(time.Second) != 66*time.Minute {
+		t.Fatalf("got %v and %v", shortest, longest)
+	}
+}
