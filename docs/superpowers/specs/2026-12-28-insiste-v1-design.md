@@ -238,3 +238,32 @@ Cada etapa termina com os testes passando e pode ser mostrada sozinha. Antes do 
 - **Etapa 1:** instalar o Go.
 - **Etapa 2:** saber se já houve uma conta pessoal na AWS, criar a conta, conferir se o plano gratuito aceita todos os serviços da seção 3, instalar o Terraform e criar o repositório privado no GitHub.
 - **Etapa 3:** conferir as cotas gratuitas de medidas e alarmes do CloudWatch.
+
+## 15. Resultados da etapa 2
+
+Medidos na AWS em 2026-12-29, com avisos fictícios.
+
+| Verificação | Resultado |
+|---|---|
+| Avisos antes de recriar | 20 aceitos e 20 entregues, com as duas filas vazias no fim |
+| Assinatura errada | `401` na Stripe e na Shopify |
+| Controles da loja pela internet | `404` em `/off`, `/on` e `/accepted` |
+| Loja fechada | 10 avisos entregues na terceira tentativa, depois de esperas de 56 a 64 segundos e de 271 a 323 segundos |
+| Aviso repetido durante a queda | Descartado, sem segunda entrega |
+| Falha parcial do lote | A espera personalizada continuou valendo: 62 segundos, e não os 180 da fila. Visto em um lote |
+| Disjuntor | Recepção e loja responderam `429` 2 segundos depois do alarme. Reabertas pelo guia |
+| Primeira chamada da recepção | Até 228 ms para iniciar. A primeira levou mais 49 ms para responder |
+| Aviso grande | 308 KB comprimidos, entregue na primeira tentativa |
+| Segundo deploy | Nenhuma mudança |
+| Apagar e recriar (critério 3) | 18 recursos apagados em 112 segundos e recriados pelo GitHub em 2 min 55 s. O endereço mudou, o antigo responde `403` e 2 avisos novos foram entregues |
+| Registros | Nenhum segredo, assinatura ou nome do cliente fictício |
+
+**O que saiu diferente:** um aviso de 400 KB de base64 aleatório foi recusado com `413`. O compressor padrão do Go quase não reduz esse tipo de texto, então o aviso passou dos 350 KB. JSON comum comprime bem, e o limite não mudou.
+
+**Ao recriar:** a AWS só aceita uma fila com o mesmo nome 60 segundos depois de apagar a anterior. O teste esperou esse tempo antes do deploy.
+
+**O que não foi provado:**
+
+- o disjuntor foi acionado mudando o estado do alarme à mão, sem passar de 600 chamadas em uma hora;
+- o uso da fila vazia será medido na etapa 3;
+- a fatura será conferida no dia seguinte.
