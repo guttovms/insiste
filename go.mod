@@ -3,12 +3,15 @@ module github.com/guttovms/insiste
 go 1.27
 
 require (
+	github.com/aws/aws-lambda-go v1.55.1
 	github.com/aws/aws-sdk-go-v2 v1.51.2
 	github.com/aws/aws-sdk-go-v2/config v1.34.3
 	github.com/aws/aws-sdk-go-v2/credentials v1.22.3
 	github.com/aws/aws-sdk-go-v2/feature/dynamodb/attributevalue v1.21.33
 	github.com/aws/aws-sdk-go-v2/service/dynamodb v1.76.3
+	github.com/aws/aws-sdk-go-v2/service/lambda v1.122.2
 	github.com/aws/aws-sdk-go-v2/service/sqs v1.55.3
+	github.com/aws/aws-sdk-go-v2/service/ssm v1.86.3
 	github.com/stripe/stripe-go/v87 v87.3.0
 	github.com/testcontainers/testcontainers-go v0.45.0
 )
@@ -17,6 +20,7 @@ require (
 	dario.cat/mergo v1.0.2 // indirect
 	github.com/Azure/go-ansiterm v0.0.0-20261006220739-8c912ac31dd4 // indirect
 	github.com/Microsoft/go-winio v0.6.2 // indirect
+	github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream v1.8.2 // indirect
 	github.com/aws/aws-sdk-go-v2/feature/ec2/imds v1.20.17 // indirect
 	github.com/aws/aws-sdk-go-v2/internal/configsources v1.5.20 // indirect
 	github.com/aws/aws-sdk-go-v2/internal/endpoints/v2 v2.8.20 // indirect

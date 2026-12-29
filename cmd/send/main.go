@@ -2,11 +2,13 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"crypto/rand"
 	"flag"
 	"fmt"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/guttovms/insiste/internal/fake"
@@ -21,12 +23,12 @@ func main() {
 
 	accepted := 0
 	for i := range *count {
-		name, secret := provider.Stripe, local.StripeSecret
+		name, secret := provider.Stripe, cmp.Or(os.Getenv("STRIPE_WEBHOOK_SECRET"), local.StripeSecret)
 		if i%2 == 1 {
-			name, secret = provider.Shopify, local.ShopifySecret
+			name, secret = provider.Shopify, cmp.Or(os.Getenv("SHOPIFY_WEBHOOK_SECRET"), local.ShopifySecret)
 		}
 		h, body := fake.Notice(name, secret, "fake_"+rand.Text(), time.Now())
-		if err := send(*to+"/"+string(name), h, body); err != nil {
+		if err := send(strings.TrimSuffix(*to, "/")+"/"+string(name), h, body); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			continue
 		}

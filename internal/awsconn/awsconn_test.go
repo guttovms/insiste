@@ -45,3 +45,10 @@ func TestUsesTheProjectProfileEvenWithOtherKeysInTheEnvironment(t *testing.T) {
 		t.Fatalf("got %q, %v", keys.AccessKeyID, err)
 	}
 }
+
+func TestFunctionRefusesToRunOutsideLambda(t *testing.T) {
+	t.Setenv("AWS_LAMBDA_FUNCTION_NAME", "")
+	if _, err := Function(t.Context()); err == nil {
+		t.Fatal("outside Lambda it would use the default account")
+	}
+}

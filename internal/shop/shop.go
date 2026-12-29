@@ -13,6 +13,7 @@ import (
 
 type Shop struct {
 	Providers map[provider.Name]provider.Provider
+	Controls  bool
 
 	mu       sync.Mutex
 	closed   bool
@@ -22,12 +23,12 @@ type Shop struct {
 func (s *Shop) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	switch r.Method + " " + r.URL.Path {
-	case "POST /off":
+	switch route := r.Method + " " + r.URL.Path; {
+	case s.Controls && route == "POST /off":
 		s.closed = true
-	case "POST /on":
+	case s.Controls && route == "POST /on":
 		s.closed = false
-	case "GET /accepted":
+	case s.Controls && route == "GET /accepted":
 		json.NewEncoder(w).Encode(s.accepted)
 	default:
 		w.WriteHeader(s.receive(r))
