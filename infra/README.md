@@ -68,6 +68,38 @@ for name in intake shop; do
 done
 ```
 
+## Alerts
+
+Each one sends an email when it starts, and nothing when it ends. The numbers are on the `insiste` dashboard of CloudWatch.
+
+| Alarm | What happened | What to do |
+|---|---|---|
+| `insiste-intake-calls`, `insiste-shop-calls` | Too many calls in one hour | "Reopen after the breaker" |
+| `insiste-gave-up` | A notice was not delivered in 3 days | `insiste list`, fix the shop, `insiste resend` |
+| `insiste-dead` | A message was received 150 times | Read the log of the delivery, fix the cause, redrive the queue |
+| `insiste-delivery-error` | The delivery stopped or wrote an error | Read its log. The messages stay in the queue |
+| `insiste-intake-error` | The intake answered 5xx | Read its log. Stripe or Shopify will try again |
+| `insiste-too-large` | A notice above 350 KB, compressed, was refused | Get it from the dashboard of Stripe or Shopify |
+| `insiste-forged` | Five bad signatures in one hour | Check whether the secret changed |
+
+Reading metrics with `GetMetricData` is always charged. Use `get-metric-statistics`, and do not share the dashboard.
+
+## Proof
+
+Closes the shop, sends fake notices, opens the shop again and compares what was sent with what the shop accepted. The full run takes a little over 6 hours, and the computer must stay awake.
+
+More than 600 deliveries arrive in the first hour after the shop opens, which would trip the breaker. Raise the limit first, and do not merge anything until the end, because a deploy brings the old limit back.
+
+```bash
+infra/build.sh
+export AWS_PROFILE=insiste TF_VAR_account_id=$(aws sts get-caller-identity --profile insiste --query Account --output text)
+terraform -chdir=infra/app apply -var calls_per_hour=2000
+caffeinate -is infra/proof.sh
+terraform -chdir=infra/app apply
+```
+
+The report and the chart are in `build/proof`. The script refuses to run while that folder exists.
+
 ## Remove the application
 
 ```bash
