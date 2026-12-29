@@ -99,6 +99,36 @@ run "breaker" {
   }
 }
 
+run "observability" {
+  command = plan
+
+  assert {
+    condition     = length(aws_cloudwatch_log_metric_filter.this) <= 10
+    error_message = "The free quota covers 10 custom metrics."
+  }
+  assert {
+    condition = (length(aws_cloudwatch_metric_alarm.calls) + length(aws_cloudwatch_metric_alarm.alert) +
+    length([for query in aws_cloudwatch_metric_alarm.delivery_error.metric_query : query if length(query.metric) > 0])) <= 10
+    error_message = "The free quota covers 10 alarm metrics, and each metric of an expression counts."
+  }
+  assert {
+    condition = alltrue([for alarm in concat(values(aws_cloudwatch_metric_alarm.alert), [aws_cloudwatch_metric_alarm.delivery_error]) :
+      contains(alarm.alarm_actions, "arn:aws:sns:us-east-1:123456789012:insiste-alerts") && alarm.treat_missing_data == "notBreaching"
+    ])
+    error_message = "Every alert must send an email, and silence is not a problem."
+  }
+  assert {
+    condition = alltrue([for name in concat(
+      [for alarm in aws_cloudwatch_metric_alarm.alert : alarm.metric_name if alarm.namespace == "Insiste"], ["DeliveryError"]
+    ) : contains(keys(aws_cloudwatch_log_metric_filter.this), name)])
+    error_message = "An alarm on a metric that nobody writes never fires."
+  }
+  assert {
+    condition     = length(distinct(flatten([for chart in local.charts : [for metric in chart.metrics : join("/", metric)]]))) <= 50
+    error_message = "The free dashboard covers 50 metrics."
+  }
+}
+
 run "deploy_log" {
   command = plan
 

@@ -56,7 +56,7 @@ func run(ctx context.Context, name string, log *slog.Logger) error {
 		if err != nil {
 			return err
 		}
-		lambdaurl.Start(&shop.Shop{Providers: providers})
+		lambdaurl.Start(&shop.Shop{Providers: providers, Log: log})
 	case "delivery":
 		cfg, err := config.Load(getenv, false)
 		if err != nil {

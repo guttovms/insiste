@@ -184,8 +184,9 @@ Meta: zero. A recomendação é uma conta nova no [plano gratuito](https://docs.
 | Lambda | 1 milhão de chamadas | 21 mil, incluindo a loja falsa |
 | SQS | 1 milhão de pedidos | 21 mil |
 | DynamoDB | 25 unidades de escrita por segundo e 25 GB | Cerca de 2 unidades por tentativa |
+| CloudWatch | 10 medidas próprias, 10 medidas em alarmes e 3 painéis | 8 medidas próprias, 9 em alarmes e 1 painel |
 
-O maior gasto do SQS não vem dos avisos. A Lambda consulta a fila o tempo todo, mesmo vazia. Com cinco consultas simultâneas de 20 segundos, são cerca de 650 mil pedidos por mês (estimativa nossa, a medir na etapa 3). A AWS reduziria essas consultas em horas paradas, mas não quando há limite de entregas simultâneas, como aqui. Por isso só uma fila tem consumidor, e a fila de falhas é apenas observada por alarme.
+O maior gasto do SQS não vem dos avisos. A Lambda consulta a fila o tempo todo, mesmo vazia. Com cinco consultas simultâneas de 20 segundos, estimamos cerca de 650 mil pedidos por mês. A primeira amostra na AWS, de 5 minutos, mostrou 6 consultas por minuto, ou cerca de 268 mil por mês. A etapa 3 mede um dia inteiro. A AWS reduziria essas consultas em horas paradas, mas não quando há limite de entregas simultâneas, como aqui. Por isso só uma fila tem consumidor, e a fila de falhas é apenas observada por alarme.
 
 O DynamoDB usa capacidade provisionada, porque é ela que a cota gratuita cobre. O estado do Terraform no S3 ocupa poucos KB. Sem os créditos do plano gratuito, custa uma fração de centavo de dólar por mês, e um aviso de orçamento dispara em 1 centavo.
 
@@ -207,10 +208,12 @@ ElasticMQ e DynamoDB Local imitam a AWS, mas não a ligação entre a fila e a L
 
 ## 11. A prova
 
-1. A loja falsa roda na AWS e guarda o identificador de cada aviso que aceita.
+1. A loja falsa roda na AWS e registra o identificador de cada aviso que aceita. A memória da Lambda não serve, porque é descartada.
 2. A loja é desligada por 5 horas, mais do que as 4 da Shopify.
-3. Durante a queda, 1.000 avisos fictícios e assinados são enviados.
-4. A loja volta. Quando a fila esvazia, os identificadores enviados e os aceitos são comparados.
+3. Nas primeiras 2h30 da queda, 1.000 avisos fictícios e assinados são enviados.
+4. A loja volta. As últimas entregas levam até cerca de 1h06, e então os identificadores enviados e os aceitos são comparados.
+
+O limite do disjuntor sobe só durante a prova, porque cerca de 1.000 entregas chegam à loja falsa em pouco mais de uma hora. Uma loja real não tem esse limite.
 
 O README mostra o total enviado, o total entregue, os repetidos, o tempo até o último aviso chegar e o gráfico da fila. O resultado é publicado mesmo que não seja perfeito.
 
@@ -220,8 +223,8 @@ A prova mostra que o sistema se recupera de uma queda da loja. **Ela não mostra
 
 ## 12. Observabilidade
 
-- **Medidas:** avisos recebidos, entregues, tentativas com falha, desistências, assinaturas inválidas e idade da mensagem mais antiga.
-- **Alertas por e-mail:** desistência, mensagem na fila de falhas, erro na recepção ou na entrega, aviso grande demais e assinaturas inválidas repetidas.
+- **Medidas:** avisos recebidos, entregues, tentativas com falha, desistências, assinaturas inválidas, avisos grandes demais, erros da entrega e o maior tempo de espera de um aviso pendente. O tempo de espera é medida nossa, porque a da SQS [ignora mensagens recebidas três vezes ou mais](https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-available-cloudwatch-metrics.html).
+- **Alertas por e-mail:** desistência, mensagem na fila de falhas, erro na recepção (inclusive quando ela só responde 500) ou na entrega (inclusive quando ela só escreve no registro), aviso grande demais e assinaturas inválidas repetidas.
 - Um painel do CloudWatch reúne as medidas e fornece o gráfico da prova.
 
 ## 13. Etapas

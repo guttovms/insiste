@@ -30,10 +30,7 @@ resource "aws_cloudwatch_metric_alarm" "calls" {
   threshold           = var.calls_per_hour
   treat_missing_data  = "notBreaching"
 
-  alarm_actions = [
-    module.breaker.arn,
-    "arn:aws:sns:us-east-1:${var.account_id}:insiste-alerts",
-  ]
+  alarm_actions = [module.breaker.arn, local.email]
 }
 
 resource "aws_lambda_permission" "alarm" {

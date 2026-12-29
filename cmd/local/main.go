@@ -70,7 +70,7 @@ func run(ctx context.Context, log *slog.Logger) error {
 		}
 	}
 	go serve(intakeAddress, &intake.Handler{Providers: cfg.Providers, Queue: q, Now: time.Now, Log: log})
-	go serve(shopAddress, &shop.Shop{Providers: cfg.Providers, Controls: true})
+	go serve(shopAddress, &shop.Shop{Providers: cfg.Providers, Controls: true, Log: log})
 	go local.Work(ctx, q, &delivery.Handler{
 		Targets: cfg.Targets,
 		History: history.New(clients.Dynamo, local.Name, time.Now),
