@@ -245,7 +245,7 @@ Medidos na AWS em 2026-12-29, com avisos fictícios.
 
 | Verificação | Resultado |
 |---|---|
-| Avisos antes de recriar | 20 aceitos e 20 entregues, com as duas filas vazias no fim |
+| Avisos antes de recriar | 20 entregues, com as duas filas vazias no fim. 15 entraram pela recepção e 5 foram postos direto na fila, para montar um lote misto |
 | Assinatura errada | `401` na Stripe e na Shopify |
 | Controles da loja pela internet | `404` em `/off`, `/on` e `/accepted` |
 | Loja fechada | 10 avisos entregues na terceira tentativa, depois de esperas de 56 a 64 segundos e de 271 a 323 segundos |
