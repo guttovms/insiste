@@ -111,8 +111,8 @@ resource "aws_iam_role_policy" "deploy" {
         Sid    = "Logs"
         Effect = "Allow"
         Action = [
-          "logs:CreateLogGroup", "logs:DeleteLogGroup", "logs:ListTagsForResource", "logs:PutRetentionPolicy",
-          "logs:TagResource", "logs:UntagResource",
+          "logs:CreateLogGroup", "logs:DeleteLogGroup", "logs:DeleteMetricFilter", "logs:DescribeMetricFilters",
+          "logs:ListTagsForResource", "logs:PutMetricFilter", "logs:PutRetentionPolicy", "logs:TagResource", "logs:UntagResource",
         ]
         Resource = ["${local.arn.logs}/insiste-*"]
       },
@@ -121,6 +121,12 @@ resource "aws_iam_role_policy" "deploy" {
         Effect   = "Allow"
         Action   = ["cloudwatch:DeleteAlarms", "cloudwatch:ListTagsForResource", "cloudwatch:PutMetricAlarm", "cloudwatch:TagResource", "cloudwatch:UntagResource"]
         Resource = ["${local.arn.cloudwatch}:alarm:insiste-*"]
+      },
+      {
+        Sid      = "Dashboard"
+        Effect   = "Allow"
+        Action   = ["cloudwatch:DeleteDashboards", "cloudwatch:GetDashboard", "cloudwatch:PutDashboard"]
+        Resource = ["arn:aws:cloudwatch::${var.account_id}:dashboard/insiste"]
       },
     ]
   })
