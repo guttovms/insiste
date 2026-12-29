@@ -29,8 +29,9 @@ STRIPE_WEBHOOK_SECRET=$stripe SHOPIFY_WEBHOOK_SECRET=$shopify \
 
 left=$((from + closed - $(date +%s)))
 if [ "$left" -gt 0 ]; then sleep "$left"; fi
-shop 10
 now >"$dir/opened"
+shop 10
+trap - EXIT
 echo "open at $(cat "$dir/opened")"
 sleep "$recover"
 

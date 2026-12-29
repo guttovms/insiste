@@ -95,6 +95,11 @@ infra/build.sh
 export AWS_PROFILE=insiste TF_VAR_account_id=$(aws sts get-caller-identity --profile insiste --query Account --output text)
 terraform -chdir=infra/app apply -var calls_per_hour=2000
 caffeinate -is infra/proof.sh
+```
+
+Wait one hour before bringing the limit back. The alarm adds up the last hour, so right after the report it still sees the deliveries of the recovery, and the old limit would trip the breaker.
+
+```bash
 terraform -chdir=infra/app apply
 ```
 
