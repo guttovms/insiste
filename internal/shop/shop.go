@@ -3,6 +3,7 @@ package shop
 import (
 	"encoding/json"
 	"io"
+	"log/slog"
 	"net/http"
 	"strings"
 	"sync"
@@ -14,6 +15,7 @@ import (
 type Shop struct {
 	Providers map[provider.Name]provider.Provider
 	Controls  bool
+	Log       *slog.Logger
 
 	mu       sync.Mutex
 	closed   bool
@@ -69,5 +71,6 @@ func (s *Shop) receive(r *http.Request) int {
 		s.accepted = map[string]int{}
 	}
 	s.accepted[name+"/"+id]++
+	s.Log.InfoContext(r.Context(), "accepted", "event", name+"/"+id)
 	return http.StatusOK
 }

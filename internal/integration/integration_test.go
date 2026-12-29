@@ -113,10 +113,10 @@ func newSystem(t *testing.T) *system {
 		url:     url,
 		history: history.New(clients.Dynamo, name, time.Now),
 		queue:   queue.New(clients.SQS, url),
-		shop:    &shop.Shop{Providers: providers, Controls: true},
 		logs:    &safeBuffer{},
 	}
 	log := slog.New(slog.NewJSONHandler(s.logs, nil))
+	s.shop = &shop.Shop{Providers: providers, Controls: true, Log: log}
 	server := httptest.NewServer(s.shop)
 	t.Cleanup(server.Close)
 	targets := map[provider.Name]delivery.Target{}

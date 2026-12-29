@@ -1,7 +1,9 @@
 package delivery
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"io"
 	"log/slog"
 	"net/http"
@@ -170,5 +172,24 @@ func TestKeepsAMessageWithoutATarget(t *testing.T) {
 	b.Targets = nil
 	if done, err := b.Handle(t.Context(), b.msg, "receipt"); done || err == nil {
 		t.Fatalf("got %v, %v", done, err)
+	}
+}
+
+func TestTheLogShowsHowLongTheRoundHasWaited(t *testing.T) {
+	b := newBench(t, func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusServiceUnavailable) })
+	var logs bytes.Buffer
+	b.Log = slog.New(slog.NewJSONHandler(&logs, nil))
+	b.now = b.now.Add(90 * time.Minute)
+	b.handle(t)
+	var line struct {
+		Msg   string `json:"msg"`
+		State string `json:"state"`
+		Age   int    `json:"age_seconds"`
+	}
+	if err := json.Unmarshal(logs.Bytes(), &line); err != nil {
+		t.Fatal(err)
+	}
+	if line.Msg != "attempt" || line.State != "pending" || line.Age != 5400 {
+		t.Fatalf("got %+v", line)
 	}
 }

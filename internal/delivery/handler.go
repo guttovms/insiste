@@ -83,7 +83,8 @@ func (h *Handler) Handle(ctx context.Context, m event.Message, receipt string) (
 			next.State = history.GaveUp
 		}
 	}
-	h.Log.InfoContext(ctx, "attempt", "event", m.Key(), "number", a.Number, "state", next.State, "status", a.Status, "failure", a.Failure)
+	h.Log.InfoContext(ctx, "attempt", "event", m.Key(), "number", a.Number, "state", next.State, "status", a.Status, "failure", a.Failure,
+		"age_seconds", int(h.Now().Sub(m.StartedAt).Seconds()))
 
 	if err := h.History.Save(ctx, *rec, next, a); err != nil {
 		return false, err
