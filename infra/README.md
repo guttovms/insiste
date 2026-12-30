@@ -86,7 +86,7 @@ Reading metrics with `GetMetricData` is always charged. Use `get-metric-statisti
 
 ## Proof
 
-Closes the shop, sends fake notices, opens the shop again and compares what was sent with what the shop accepted. The full run takes a little over 6 hours, and the computer must stay awake.
+Closes the shop, sends fake notices, opens the shop again and compares what was sent with what the shop accepted. The full run takes a little over 6 hours, and the computer must stay awake. Keep the lid open: `caffeinate` does not stop a laptop from sleeping when it closes.
 
 More than 600 deliveries arrive in the first hour after the shop opens, which would trip the breaker. Raise the limit first, and do not merge anything until the end, because a deploy brings the old limit back.
 
