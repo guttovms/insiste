@@ -97,7 +97,7 @@ terraform -chdir=infra/app apply -var calls_per_hour=2000
 caffeinate -is infra/proof.sh
 ```
 
-Bring the limit back the next day. The alarm adds up the last hour, but when that hour has no calls it may look at an earlier one. AWS does not say how far back it goes, and the old limit would trip the breaker if it reached the deliveries of the recovery.
+Wait at least two hours after the report before bringing the limit back. The alarm adds up the last hour, but when that hour has no calls it uses the one before, and the old limit would trip the breaker if it reached the deliveries of the recovery. AWS does not document how far back it goes: two hours is what we measured, once.
 
 ```bash
 terraform -chdir=infra/app apply
