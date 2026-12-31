@@ -186,7 +186,7 @@ Meta: zero. A recomendação é uma conta nova no [plano gratuito](https://docs.
 | DynamoDB | 25 unidades de escrita por segundo e 25 GB | Cerca de 2 unidades por tentativa |
 | CloudWatch | 10 medidas próprias, 10 medidas em alarmes e 3 painéis | 8 medidas próprias, 9 em alarmes e 1 painel |
 
-O maior gasto do SQS não vem dos avisos. A Lambda consulta a fila o tempo todo, mesmo vazia. Com cinco consultas simultâneas de 20 segundos, estimamos cerca de 650 mil pedidos por mês. A primeira amostra na AWS, de 5 minutos, mostrou 6 consultas por minuto, ou cerca de 268 mil por mês. A etapa 3 mede um dia inteiro. A AWS reduziria essas consultas em horas paradas, mas não quando há limite de entregas simultâneas, como aqui. Por isso só uma fila tem consumidor, e a fila de falhas é apenas observada por alarme.
+O maior gasto do SQS não vem dos avisos. A Lambda consulta a fila o tempo todo, mesmo vazia. Com cinco consultas simultâneas de 20 segundos, estimamos cerca de 650 mil pedidos por mês. A primeira amostra na AWS, de 5 minutos, mostrou 6 consultas por minuto, ou cerca de 268 mil por mês. Um dia inteiro, medido na etapa 3, confirmou esse ritmo. A AWS reduziria essas consultas em horas paradas, mas não quando há limite de entregas simultâneas, como aqui. Por isso só uma fila tem consumidor, e a fila de falhas é apenas observada por alarme.
 
 O DynamoDB usa capacidade provisionada, porque é ela que a cota gratuita cobre. O estado do Terraform no S3 ocupa poucos KB. Sem os créditos do plano gratuito, custa uma fração de centavo de dólar por mês, e um aviso de orçamento dispara em 1 centavo.
 
@@ -319,6 +319,10 @@ Cada problema foi provocado de propósito. O tempo vai da causa até a chegada d
 
 A soma da SQS inclui 6.797 consultas à fila sem mensagem e passou dos 21 mil previstos na seção 9.
 
+**Fila vazia:** em 24 horas sem nenhum aviso, de 2026-12-30 às 3h a 2026-12-31 às 3h, foram 8.637 consultas, sempre 359 ou 360 por hora. Isso dá cerca de 268 mil em 31 dias, 27% da cota mensal. As outras 73% ficam para os avisos.
+
+**Gasto:** US$ 0,001 em dezembro, sem descontar créditos, lido do orçamento da conta em 2026-12-31. A origem provável é o S3, como previsto na seção 9, mas essa leitura não separa por serviço. A AWS pode lançar gastos com atraso, então o valor ainda pode mudar.
+
 ### O que saiu diferente
 
 **A queda durou 5h21, e não 5 horas.** O computador que rodava o roteiro dormiu por 22 minutos com a tampa fechada, e o roteiro contava segundos. Na AWS nada parou: só a reabertura atrasou. O roteiro agora espera até um horário.
@@ -332,7 +336,5 @@ A soma da SQS inclui 6.797 consultas à fila sem mensagem e passou dos 21 mil pr
 
 ### O que falta
 
-- **Fila vazia:** a medida de 24 horas termina em 2026-12-31 às 3h. As primeiras 8 horas tiveram 2.879 consultas, ou cerca de 268 mil por mês, 27% da cota.
-- **Fatura:** a conferir em 2026-12-31.
 - **Evento real da Stripe:** depende de uma conta de teste.
 - **Shopify:** não há teste com uma loja real.
