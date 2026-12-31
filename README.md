@@ -77,7 +77,7 @@ shopify/fake_NBMNIXUOXB3CYIKKDB6LGJT7XL  pending  2026-12-31T17:46:02Z
 ...
 ```
 
-Open the shop. In less than half a minute, the list is empty:
+Open the shop and list them again. Each notice waits for its next attempt, so repeat the second command until it answers `Nothing pending.` It takes less than half a minute:
 
 ```bash
 curl -X POST http://127.0.0.1:8081/on
@@ -113,7 +113,7 @@ Stripe and Shopify already ask you to handle repeated and out-of-order notices, 
 
 **As it is, it delivers to the test shop, not to yours.** For a real shop, change `STRIPE_TARGET_URL` and `SHOPIFY_TARGET_URL` in [infra/app/functions.tf](infra/app/functions.tf).
 
-It was designed for the free quotas of AWS. December 2026, with the proof included, cost US$ 0.001 before credits. With no notices at all, reading the empty queue takes 27% of the monthly quota of SQS. The addresses are public, so a breaker closes the intake after 600 calls in one hour, which also limits how many notices it can receive.
+It was designed for the free quotas of AWS. The bill for December 2026, with the proof included, was US$ 0.001 before credits when it was read on December 31. With no notices at all, reading the empty queue takes 27% of the monthly quota of SQS. The addresses are public, so a breaker closes the intake after 600 calls in one hour, which also limits how many notices it can receive.
 
 ## Choices
 
