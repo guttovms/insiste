@@ -273,7 +273,7 @@ Medidos na AWS em 2026-12-29, com avisos fictícios.
 
 ## 16. Resultados da etapa 3
 
-Medidos na AWS em 2026-12-29 e 2026-12-30, com avisos fictícios.
+Medidos na AWS de 2026-12-29 a 2026-12-31. Os avisos eram fictícios, exceto o da Stripe.
 
 ### A prova
 
@@ -310,6 +310,18 @@ Cada problema foi provocado de propósito. O tempo vai da causa até a chegada d
 | Erro na entrega | 62 segundos |
 | Mensagem na fila de falhas | 187 segundos |
 
+### Um evento real da Stripe
+
+Até aqui, o mesmo projeto assinava e conferia os avisos. Em 2026-12-31, um pagamento de teste criado na própria Stripe gerou um `payment_intent.succeeded`, assinado por ela.
+
+| Onde | O que ficou registrado |
+|---|---|
+| Stripe | Resposta `200` do Insiste |
+| Histórico do Insiste | Entregue na primeira tentativa, em 80 ms |
+| Loja falsa | O mesmo identificador aceito, no mesmo segundo |
+
+O pagamento foi criado com `stripe trigger`, no terminal do painel, em vez do cartão de teste previsto no plano. Foi um único evento, com a loja aberta.
+
 ### Uso
 
 | Serviço | Na prova | Parte da cota mensal gratuita |
@@ -336,5 +348,4 @@ A soma da SQS inclui 6.797 consultas à fila sem mensagem e passou dos 21 mil pr
 
 ### O que falta
 
-- **Evento real da Stripe:** depende de uma conta de teste.
 - **Shopify:** não há teste com uma loja real.
