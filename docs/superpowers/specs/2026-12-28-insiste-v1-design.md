@@ -6,7 +6,7 @@ Data: 2026-12-28. Desenho geral aprovado; este documento detalha as decisões e 
 
 Evitar que uma loja perca avisos de venda (webhooks) da Stripe e da Shopify quando o servidor dela está fora do ar. O Insiste recebe o aviso no lugar da loja, guarda e tenta entregar até ela aceitar.
 
-**A dor:** a Shopify tenta entregar um aviso [8 vezes em 4 horas](https://shopify.dev/changelog/updates-to-webhook-retry-mechanism) e depois [apaga a assinatura](https://shopify.dev/docs/apps/build/webhooks/verify-deliveries), se ela foi criada pela Admin API. A Stripe insiste por três dias e [ensina a buscar o que faltou com um script](https://docs.stripe.com/webhooks/process-undelivered-events). Não temos dado de quantas vendas se perdem assim, então o README não vai citar nenhum número.
+**A dor:** a Shopify tenta entregar um aviso [8 vezes em 4 horas e depois apaga a assinatura](https://shopify.dev/docs/apps/build/webhooks/verify-deliveries), se ela foi criada pela Admin API. A Stripe insiste por três dias e [ensina a buscar o que faltou com um script](https://docs.stripe.com/webhooks/process-undelivered-events). Não temos dado de quantas vendas se perdem assim, então o README não vai citar nenhum número.
 
 **O que já existe:** Hookdeck, Convoy e Svix resolvem problemas parecidos. O Insiste é um projeto de portfólio, menor e específico, e o README dirá isso.
 
