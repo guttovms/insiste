@@ -1,0 +1,7 @@
+closed for       5h21m43s
+sent             1000
+delivered        1000
+repeated         0
+while closed     0
+not in the list  0
+last one         1h5m27s after the shop opened

@@ -86,7 +86,7 @@ Reading metrics with `GetMetricData` is always charged. Use `get-metric-statisti
 
 ## Proof
 
-Closes the shop, sends fake notices, opens the shop again and compares what was sent with what the shop accepted. The full run takes a little over 6 hours, and the computer must stay awake.
+Closes the shop, sends fake notices, opens the shop again and compares what was sent with what the shop accepted. The full run takes a little over 6 hours, and the computer must stay awake. Keep the lid open: `caffeinate` does not stop a laptop from sleeping when it closes.
 
 More than 600 deliveries arrive in the first hour after the shop opens, which would trip the breaker. Raise the limit first, and do not merge anything until the end, because a deploy brings the old limit back.
 
@@ -97,7 +97,7 @@ terraform -chdir=infra/app apply -var calls_per_hour=2000
 caffeinate -is infra/proof.sh
 ```
 
-Wait one hour before bringing the limit back. The alarm adds up the last hour, so right after the report it still sees the deliveries of the recovery, and the old limit would trip the breaker.
+Wait at least two hours after the report before bringing the limit back. The alarm adds up the last hour, but when that hour has no calls it uses the one before, and the old limit would trip the breaker if it reached the deliveries of the recovery. AWS does not document how far back it goes: two hours is what we measured, once.
 
 ```bash
 terraform -chdir=infra/app apply

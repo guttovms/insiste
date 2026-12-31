@@ -186,7 +186,7 @@ Meta: zero. A recomendação é uma conta nova no [plano gratuito](https://docs.
 | DynamoDB | 25 unidades de escrita por segundo e 25 GB | Cerca de 2 unidades por tentativa |
 | CloudWatch | 10 medidas próprias, 10 medidas em alarmes e 3 painéis | 8 medidas próprias, 9 em alarmes e 1 painel |
 
-O maior gasto do SQS não vem dos avisos. A Lambda consulta a fila o tempo todo, mesmo vazia. Com cinco consultas simultâneas de 20 segundos, estimamos cerca de 650 mil pedidos por mês. A primeira amostra na AWS, de 5 minutos, mostrou 6 consultas por minuto, ou cerca de 268 mil por mês. A etapa 3 mede um dia inteiro. A AWS reduziria essas consultas em horas paradas, mas não quando há limite de entregas simultâneas, como aqui. Por isso só uma fila tem consumidor, e a fila de falhas é apenas observada por alarme.
+O maior gasto do SQS não vem dos avisos. A Lambda consulta a fila o tempo todo, mesmo vazia. Com cinco consultas simultâneas de 20 segundos, estimamos cerca de 650 mil pedidos por mês. A primeira amostra na AWS, de 5 minutos, mostrou 6 consultas por minuto, ou cerca de 268 mil por mês. Um dia inteiro, medido na etapa 3, confirmou esse ritmo. A AWS reduziria essas consultas em horas paradas, mas não quando há limite de entregas simultâneas, como aqui. Por isso só uma fila tem consumidor, e a fila de falhas é apenas observada por alarme.
 
 O DynamoDB usa capacidade provisionada, porque é ela que a cota gratuita cobre. O estado do Terraform no S3 ocupa poucos KB. Sem os créditos do plano gratuito, custa uma fração de centavo de dólar por mês, e um aviso de orçamento dispara em 1 centavo.
 
@@ -270,3 +270,71 @@ Medidos na AWS em 2026-12-29, com avisos fictícios.
 - o disjuntor foi acionado mudando o estado do alarme à mão, sem passar de 600 chamadas em uma hora;
 - o uso da fila vazia será medido na etapa 3;
 - a fatura será conferida no dia seguinte.
+
+## 16. Resultados da etapa 3
+
+Medidos na AWS em 2026-12-29 e 2026-12-30, com avisos fictícios.
+
+### A prova
+
+A loja falsa ficou fechada por 5h21. Os 1.000 avisos enviados durante a queda chegaram depois que ela voltou.
+
+| Verificação | Resultado |
+|---|---|
+| Enviados e aceitos pela recepção | 1.000 de 1.000, em 2h30 |
+| Entregues | 1.000 |
+| Repetidos | 0 |
+| Entregues com a loja fechada | 0 |
+| Comparação com o histórico do Insiste | Os 1.000 constam como entregues |
+| Metade dos avisos entregue | 34 minutos depois da reabertura |
+| Último aviso entregue | 1h05 depois da reabertura. A previsão era até cerca de 1h06 |
+| Maior espera de um aviso, do envio à entrega | 6h09 |
+| Tentativas | 8.793, das quais 7.793 recusadas pela loja fechada |
+
+![Avisos esperando na fila enquanto a loja estava fechada](../../proof/chart.svg)
+
+O relatório original está em [docs/proof/report.txt](../../proof/report.txt). Um ensaio com 20 avisos e a loja fechada por 3 minutos, feito antes, também entregou tudo, sem repetição.
+
+Nenhum aviso repetido é o resultado desta prova, não uma garantia. O Insiste ainda pode entregar o mesmo aviso duas vezes, como descrito na seção 7.
+
+### Alertas
+
+Cada problema foi provocado de propósito. O tempo vai da causa até a chegada do e-mail.
+
+| Alerta | Tempo |
+|---|---|
+| Assinaturas inválidas repetidas | 22 segundos |
+| Erro na recepção | 34 segundos |
+| Desistência | 42 segundos |
+| Aviso grande demais | 51 segundos |
+| Erro na entrega | 62 segundos |
+| Mensagem na fila de falhas | 187 segundos |
+
+### Uso
+
+| Serviço | Na prova | Parte da cota mensal gratuita |
+|---|---|---|
+| Lambda | 10.768 chamadas | 1,1% |
+| SQS | Até 25,4 mil pedidos, somando as medidas da fila | 2,5% |
+
+A soma da SQS inclui 6.797 consultas à fila sem mensagem e passou dos 21 mil previstos na seção 9.
+
+**Fila vazia:** em 24 horas sem nenhum aviso, de 2026-12-30 às 3h a 2026-12-31 às 3h, foram 8.637 consultas, sempre 359 ou 360 por hora. Isso dá cerca de 268 mil em 31 dias, 27% da cota mensal. As outras 73% ficam para os avisos.
+
+**Gasto:** US$ 0,001 em dezembro, sem descontar créditos, lido do orçamento da conta em 2026-12-31. A origem provável é o S3, como previsto na seção 9, mas essa leitura não separa por serviço. A AWS pode lançar gastos com atraso, então o valor ainda pode mudar.
+
+### O que saiu diferente
+
+**A queda durou 5h21, e não 5 horas.** O computador que rodava o roteiro dormiu por 22 minutos com a tampa fechada, e o roteiro contava segundos. Na AWS nada parou: só a reabertura atrasou. O roteiro agora espera até um horário.
+
+**O disjuntor disparou depois da prova, sem abuso.** O limite voltou para 600 chamadas 32 minutos depois do relatório. Às 03h32, a última hora não tinha nenhuma chamada, e o alarme usou a hora anterior, com 915 entregas da recuperação. A recepção e a loja falsa fecharam sozinhas e foram reabertas pelo guia. Nenhum aviso se perdeu, porque a fila já estava vazia.
+
+- A opção de tratar a falta de dados como normal não impede isso. A AWS [avalia dados mais antigos](https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/alarms-and-missing-data.html) quando os recentes faltam, e não documenta até onde volta. Aqui voltou uma hora, em uma única observação.
+- O guia agora manda esperar pelo menos duas horas depois do relatório.
+- Foi também o primeiro disparo por contagem real, que faltava na seção 15.
+- Uma loja real não passa por isso, porque o disjuntor só conta as chamadas da recepção e da loja falsa.
+
+### O que falta
+
+- **Evento real da Stripe:** depende de uma conta de teste.
+- **Shopify:** não há teste com uma loja real.

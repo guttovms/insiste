@@ -12,6 +12,7 @@ mkdir "$dir"
 now() { date -u +%Y-%m-%dT%H:%M:%SZ; }
 secret() { aws ssm get-parameter --name "/insiste/$1-webhook-secret" --with-decryption --query Parameter.Value --output text; }
 shop() { aws lambda put-function-concurrency --function-name insiste-shop --reserved-concurrent-executions "$1" >/dev/null; }
+wait_until() { while [ "$(date +%s)" -lt "$1" ]; do sleep 1; done; }
 
 url=$(terraform -chdir=infra/app output -raw intake_url)
 stripe=$(secret stripe)
@@ -27,13 +28,12 @@ echo "closed at $(cat "$dir/closed")"
 STRIPE_WEBHOOK_SECRET=$stripe SHOPIFY_WEBHOOK_SECRET=$shopify \
   build/send -to "$url" -n "$count" -over "$over" -record "$dir/sent.tsv" || echo "some notices were refused"
 
-left=$((from + closed - $(date +%s)))
-if [ "$left" -gt 0 ]; then sleep "$left"; fi
+wait_until $((from + closed))
 now >"$dir/opened"
 shop 10
 trap - EXIT
 echo "open at $(cat "$dir/opened")"
-sleep "$recover"
+wait_until $(($(date +%s) + recover))
 
 aws logs filter-log-events --log-group-name /aws/lambda/insiste-shop --start-time "${from}000" \
   --filter-pattern '{ $.msg = "accepted" }' --query 'events[].message' --output json >"$dir/accepted.json"
