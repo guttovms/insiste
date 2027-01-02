@@ -101,9 +101,9 @@ ATTEMPT  AT                         STATUS  FAILURE  TOOK
 
 ## What it does not guarantee
 
-- **Delivery only once.** If Insiste stops right after a delivery, the shop can receive the same notice twice.
+- **Delivery only once.** If Insiste stops right after a delivery, or if the shop accepts a notice but takes more than 10 seconds to answer, the shop can receive the same notice twice.
 - **Order.** A notice that failed can arrive after a newer one.
-- **Speed when the shop is slow.** All notices share one queue, with at most two deliveries at a time of up to five notices each, so slow answers hold back the other notices. In one test on AWS, half of 40 notices went to an address that took 7 seconds to answer. The other half waited 30 seconds at the median and 46 at most, instead of arriving almost at once. None was lost.
+- **Speed when the shop is slow.** All notices share one queue, with at most two deliveries at a time of up to five notices each, so slow answers hold back the other notices. In one test on AWS, half of 40 notices went to an address that took 7 seconds to answer. The other half waited 30 seconds at the median and 47 at most, instead of arriving almost at once. None was lost.
 - **Surviving its own outage.** If Insiste is down, you are back to the retries of Stripe and Shopify.
 
 Stripe and Shopify already ask you to handle repeated and out-of-order notices, so a shop that follows their guides is ready.

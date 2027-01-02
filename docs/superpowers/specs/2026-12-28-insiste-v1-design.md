@@ -146,6 +146,7 @@ As esperas e o prazo são palpites iniciais e ficam na configuração. O prazo m
 | O Insiste inteiro está fora do ar | Valem as tentativas da Stripe e da Shopify, como se ele não existisse |
 | A origem envia o mesmo aviso duas vezes durante uma rodada | A segunda mensagem é descartada |
 | A entrega funciona, mas o sistema cai antes de anotar | A loja recebe o aviso duas vezes |
+| A loja aceita o aviso, mas leva mais de 10 segundos para responder | Conta como falha, e a loja recebe o aviso de novo |
 | O sistema cai entre anotar a situação e a tentativa | O histórico fica sem essa linha. As duas gravações não são uma só porque uma falha perderia também a situação, e a loja receberia o aviso de novo |
 | A mensagem some da fila | Depois de 15 minutos de atraso, um reenvio da origem ou do comando começa de novo |
 | O sistema cai ao marcar a próxima tentativa | A mensagem volta sozinha para a fila em poucos minutos |
@@ -349,3 +350,26 @@ A soma da SQS inclui 6.797 consultas à fila sem mensagem e passou dos 21 mil pr
 ### O que falta
 
 - **Shopify:** não há teste com uma loja real.
+
+## 17. Loja lenta
+
+Testes de 2027-01-01, com avisos fictícios, depois do fim da etapa 3.
+
+### Atraso nos outros avisos
+
+Medido na AWS. Duas rodadas de 40 avisos, cada uma enviada em cerca de 7 segundos, metade da Stripe e metade da Shopify. Na segunda, a loja falsa levou 7 segundos para responder aos da Stripe e respondeu na hora aos da Shopify. A tabela mostra a espera dos 20 avisos da Shopify, do envio até a loja.
+
+| Loja | Mediana | Maior espera |
+|---|---|---|
+| Normal | Quase zero | 0,1 segundo |
+| Lenta para a Stripe | 30,1 segundos | 46,5 segundos |
+
+Os 80 avisos chegaram na primeira tentativa, sem repetição.
+
+A causa provável, pela leitura do código, é que todos dividem a mesma fila, com no máximo duas entregas simultâneas de até cinco avisos, e cada entrega só termina com o aviso mais lento. Outras configurações não foram testadas. Foi uma única medição, com metade dos avisos lentos: ela mostra a ordem de grandeza, não um limite.
+
+O comportamento fica como está, porque o Insiste atende uma loja só. Com várias, cada uma precisaria da própria fila.
+
+### Aviso repetido
+
+Testado no computador, não na AWS, com o limite real de 10 segundos. A loja falsa aceitou um aviso na hora, mas segurou a resposta por 15 segundos. O Insiste anotou `timeout`, tentou de novo e a entrega foi aceita. A loja recebeu o aviso duas vezes. Outro aviso, com resposta em 6 segundos, foi entregue na primeira tentativa, uma vez só.
