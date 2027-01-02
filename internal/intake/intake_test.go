@@ -15,6 +15,8 @@ import (
 	"github.com/guttovms/insiste/internal/event"
 	"github.com/guttovms/insiste/internal/fake"
 	"github.com/guttovms/insiste/internal/provider"
+	"github.com/guttovms/insiste/internal/tracing"
+	"github.com/guttovms/insiste/internal/tracing/tracingtest"
 )
 
 type memoryQueue struct {
@@ -106,5 +108,43 @@ func TestAsksForANewAttemptWhenTheQueueFails(t *testing.T) {
 	h, body := fake.Notice(provider.Stripe, "s1", "evt_1", time.Now())
 	if code := post(&memoryQueue{err: errors.New("queue is down")}, "/stripe", h, body); code != http.StatusInternalServerError {
 		t.Fatalf("got %d, want 500", code)
+	}
+}
+
+func TestTheMessageCarriesTheTraceOfTheArrival(t *testing.T) {
+	recorder := tracingtest.Record(t)
+	q := &memoryQueue{}
+	h, body := fake.Notice(provider.Stripe, "s1", "evt_1", time.Now())
+	h.Set("Traceparent", "00-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbb-01")
+	post(q, "/stripe", h, body)
+
+	received, sent := tracingtest.Named(recorder, "receive")[0], tracingtest.Named(recorder, "send")[0]
+	if received.Parent().IsValid() || received.SpanContext().TraceID().String() == "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" {
+		t.Fatal("a public address must not choose the trace")
+	}
+	if sent.Parent().SpanID() != received.SpanContext().SpanID() {
+		t.Fatal("the sending is outside the arrival")
+	}
+	if got := tracing.Link(q.sent[0].Trace).SpanContext.SpanID(); got != sent.SpanContext().SpanID() {
+		t.Fatalf("the message carries %v, want %v", got, sent.SpanContext().SpanID())
+	}
+	if got := tracingtest.Value(received, "insiste.event"); got != "stripe/evt_1" {
+		t.Fatalf("got %v", got)
+	}
+	if got := tracingtest.Value(received, "http.response.status_code"); got != int64(http.StatusOK) {
+		t.Fatalf("got %v", got)
+	}
+}
+
+func TestAForgedNoticeDoesNotNameTheEvent(t *testing.T) {
+	recorder := tracingtest.Record(t)
+	h, body := fake.Notice(provider.Stripe, "another secret", "evt_1", time.Now())
+	post(&memoryQueue{}, "/stripe", h, body)
+	received := tracingtest.Named(recorder, "receive")[0]
+	if got := tracingtest.Value(received, "insiste.event"); got != nil {
+		t.Fatalf("got %v", got)
+	}
+	if got := tracingtest.Value(received, "http.response.status_code"); got != int64(http.StatusUnauthorized) {
+		t.Fatalf("got %v", got)
 	}
 }
