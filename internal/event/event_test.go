@@ -35,6 +35,17 @@ func TestBodySurvivesTheQueueByteByByte(t *testing.T) {
 	}
 }
 
+func TestAMessageWithoutATraceStaysTheSame(t *testing.T) {
+	data, err := json.Marshal(Event{Provider: provider.Stripe, ID: "evt_1"}.NewRound(time.Now()))
+	if err != nil || bytes.Contains(data, []byte(`"trace"`)) {
+		t.Fatalf("got %s, %v", data, err)
+	}
+	var got Message
+	if err := json.Unmarshal(data, &got); err != nil || got.Trace != "" || got.Key() != "stripe/evt_1" {
+		t.Fatalf("got %+v, %v", got, err)
+	}
+}
+
 func TestEachRoundHasItsOwnCode(t *testing.T) {
 	e := Event{Provider: provider.Stripe, ID: "evt_1"}
 	if e.NewRound(time.Now()).Round == e.NewRound(time.Now()).Round {

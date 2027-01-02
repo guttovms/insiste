@@ -28,6 +28,7 @@ type Message struct {
 	Event
 	Round     string    `json:"round"`
 	StartedAt time.Time `json:"started_at"`
+	Trace     string    `json:"trace,omitempty"`
 }
 
 func (e Event) Key() string { return string(e.Provider) + "/" + e.ID }
