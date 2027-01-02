@@ -18,6 +18,7 @@ import (
 	"github.com/guttovms/insiste/internal/local"
 	"github.com/guttovms/insiste/internal/queue"
 	"github.com/guttovms/insiste/internal/shop"
+	"github.com/guttovms/insiste/internal/tracing/export"
 )
 
 const (
@@ -53,6 +54,13 @@ func run(ctx context.Context, log *slog.Logger) error {
 	}, true)
 	if err != nil {
 		return err
+	}
+	if os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT") != "" {
+		stop, err := export.Start(ctx, "insiste", log)
+		if err != nil {
+			return err
+		}
+		defer stop()
 	}
 	clients := awsconn.Local(local.SQSURL, local.DynamoURL)
 	queueURL, err := setup(ctx, clients)

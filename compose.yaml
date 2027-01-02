@@ -7,3 +7,9 @@ services:
     image: amazon/dynamodb-local:3.3.2
     ports:
       - '127.0.0.1:8000:8000'
+  jaeger:
+    image: jaegertracing/jaeger:2.23.0
+    profiles: [tracing]
+    ports:
+      - '127.0.0.1:4318:4318'
+      - '127.0.0.1:16686:16686'
