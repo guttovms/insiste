@@ -353,23 +353,29 @@ A soma da SQS inclui 6.797 consultas à fila sem mensagem e passou dos 21 mil pr
 
 ## 17. Loja lenta
 
-Testes de 2027-01-01, com avisos fictícios, depois do fim da etapa 3.
+Testes de 2027-01-01 e 2027-01-02, com avisos fictícios, depois do fim da etapa 3. Entre os dois dias entrou uma versão nova do programa, com os rastros desligados na AWS.
 
 ### Atraso nos outros avisos
 
-Medido na AWS. Duas rodadas de 40 avisos, cada uma enviada em cerca de 7 segundos, metade da Stripe e metade da Shopify. Na segunda, a loja falsa levou 7 segundos para responder aos da Stripe e respondeu na hora aos da Shopify. A tabela mostra a espera dos 20 avisos da Shopify, do envio até a loja.
+Medido na AWS, uma vez em cada dia. Cada medição teve duas rodadas de 40 avisos, enviadas em 7 a 8 segundos, metade da Stripe e metade da Shopify. Na segunda, a loja falsa levou 7 segundos para responder aos da Stripe e respondeu na hora aos da Shopify. A tabela mostra a espera dos 20 avisos da Shopify, do envio até a loja.
 
-| Loja | Mediana | Maior espera |
-|---|---|---|
-| Normal | Quase zero | 0,1 segundo |
-| Lenta para a Stripe | 30,1 segundos | 46,5 segundos |
+| Dia | Loja | Mediana | Maior espera |
+|---|---|---|---|
+| 2027-01-01 | Normal | Quase zero | 0,1 segundo |
+| 2027-01-01 | Lenta para a Stripe | 30,1 segundos | 46,5 segundos |
+| 2027-01-02 | Normal | Quase zero | Menos de 0,1 segundo |
+| 2027-01-02 | Lenta para a Stripe | 26,5 segundos | 41,4 segundos |
 
-Os 80 avisos chegaram na primeira tentativa, sem repetição.
+Os 160 avisos chegaram na primeira tentativa, sem repetição.
 
-A causa provável, pela leitura do código, é que todos dividem a mesma fila, com no máximo duas entregas simultâneas de até cinco avisos, e cada entrega só termina com o aviso mais lento. Outras configurações não foram testadas. Foi uma única medição, com metade dos avisos lentos: ela mostra a ordem de grandeza, não um limite.
+A causa provável, pela leitura do código, é que todos dividem a mesma fila, com no máximo duas entregas simultâneas de até cinco avisos, e cada entrega só termina com o aviso mais lento. Outras configurações não foram testadas. Foram só duas medições, com metade dos avisos lentos: elas mostram a ordem de grandeza, não um limite. A diferença entre os dias não indica melhora, porque a versão nova não mudou a fila nem o número de entregas simultâneas.
 
 O comportamento fica como está, porque o Insiste atende uma loja só. Com várias, cada uma precisaria da própria fila.
 
 ### Aviso repetido
 
-Testado no computador, não na AWS, com o limite real de 10 segundos. A loja falsa aceitou um aviso na hora, mas segurou a resposta por 15 segundos. O Insiste anotou `timeout`, tentou de novo e a entrega foi aceita. A loja recebeu o aviso duas vezes. Outro aviso, com resposta em 6 segundos, foi entregue na primeira tentativa, uma vez só.
+Testado no computador em 2027-01-01 e na AWS em 2027-01-02, com o limite real de 10 segundos. Nos dois, a loja falsa aceitou o aviso na hora, mas não respondeu a tempo na primeira vez. O Insiste anotou `timeout`, tentou de novo e a entrega foi aceita. A loja recebeu o aviso duas vezes. Na AWS, a segunda tentativa veio 66 segundos depois da primeira falhar.
+
+Em cada teste, outro aviso com resposta em cerca de 6 segundos foi entregue na primeira tentativa, uma vez só.
+
+Nenhum alarme avisa sobre a repetição, porque a entrega termina bem. No histórico, o sinal é uma tentativa com `timeout`.
