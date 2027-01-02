@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -31,8 +32,12 @@ import (
 	"github.com/guttovms/insiste/internal/provider"
 	"github.com/guttovms/insiste/internal/queue"
 	"github.com/guttovms/insiste/internal/shop"
+	"github.com/guttovms/insiste/internal/tracing/export"
+	"github.com/guttovms/insiste/internal/tracing/tracingtest"
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/wait"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/trace/noop"
 )
 
 const secret = "whsec_test"
@@ -455,5 +460,62 @@ func TestALateNoticeIsTakenByOneRoundOnly(t *testing.T) {
 		if attempts, err := s.history.Attempts(t.Context(), older.Key()); err != nil || len(attempts) != 1 {
 			t.Fatalf("event %d: got %d attempts, want 1: %v", i, len(attempts), err)
 		}
+	}
+}
+
+func TestOneNoticeCanBeFollowedFromArrivalToDelivery(t *testing.T) {
+	recorder := tracingtest.Record(t)
+	s := newSystem(t)
+	s.turn("/off")
+	s.work(t)
+	s.send(t, provider.Stripe, "evt_1")
+	s.waitFor(t, "stripe/evt_1", history.Pending, 2)
+	s.turn("/on")
+	rec := s.waitFor(t, "stripe/evt_1", history.Delivered, 3)
+	for range 50 {
+		if len(tracingtest.Named(recorder, "deliver")) == rec.Attempts {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+
+	sent := tracingtest.Named(recorder, "send")
+	attempts := tracingtest.Named(recorder, "deliver")
+	if len(sent) != 1 || len(attempts) != rec.Attempts {
+		t.Fatalf("got %d arrivals and %d attempts, want 1 and %d", len(sent), len(attempts), rec.Attempts)
+	}
+	for _, span := range attempts {
+		if links := span.Links(); len(links) != 1 || links[0].SpanContext.SpanID() != sent[0].SpanContext().SpanID() {
+			t.Fatalf("got links %+v", links)
+		}
+	}
+
+	out, err := clients.Dynamo.Scan(t.Context(), &dynamodb.ScanInput{TableName: &s.table})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored, err := json.Marshal(out.Items)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(stored), "stripe/evt_1") || strings.Contains(string(stored), sent[0].SpanContext().TraceID().String()) {
+		t.Fatalf("the history kept the trace: %s", stored)
+	}
+}
+
+func TestANoticeArrivesWhenTheTracingServerIsDown(t *testing.T) {
+	t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "http://127.0.0.1:1")
+	s := newSystem(t)
+	stop, err := export.Start(t.Context(), "insiste", s.handler.Log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { otel.SetTracerProvider(noop.NewTracerProvider()) })
+	s.work(t)
+	s.send(t, provider.Stripe, "evt_1")
+	s.waitFor(t, "stripe/evt_1", history.Delivered, 1)
+	stop()
+	if logs := s.logs.String(); !strings.Contains(logs, `"level":"WARN","msg":"tracing"`) || strings.Contains(logs, `"level":"ERROR"`) {
+		t.Fatalf("got %s", logs)
 	}
 }

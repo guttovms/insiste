@@ -99,6 +99,23 @@ ATTEMPT  AT                         STATUS  FAILURE  TOOK
 
 `resend` delivers a notice again, and `curl http://127.0.0.1:8081/accepted` shows how many times the shop accepted each one. To finish, press Ctrl+C in the first terminal and run `docker compose down`.
 
+### Follow one notice
+
+With [OpenTelemetry](https://opentelemetry.io), each notice leaves one trace when it arrives and one for each attempt, linked to the arrival. To see them, also start [Jaeger](https://www.jaegertracing.io), and tell Insiste where to send the traces:
+
+```bash
+docker compose --profile tracing up -d
+OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318 go run ./cmd/local
+```
+
+Close the shop, send notices and open it again, as above. Then open <http://127.0.0.1:16686>, choose the service `insiste` and search for the attribute `insiste.event=stripe/fake_...`, with a name from your own list.
+
+![Four traces of the same notice: the arrival, two refused attempts in red and the delivery](docs/tracing.png)
+
+Traces never contain the notice, its signature or the address of your shop. If Jaeger stops, you lose traces, not notices. To finish, press Ctrl+C and run `docker compose --profile tracing down`.
+
+Tracing is off unless you set that variable, and it is not connected on AWS yet.
+
 ## What it does not guarantee
 
 - **Delivery only once.** If Insiste stops right after a delivery, or if the shop accepts a notice but takes more than 10 seconds to answer, the shop can receive the same notice twice.
